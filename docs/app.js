@@ -304,12 +304,67 @@ function updateProgress() {
   const entry = entryFor(todayKey());
   const count = filledCount(entry);
   const pct = Math.round((count / ITEM_COUNT) * 100);
+  const stats = computeStats();
+  const hour = new Date().getHours();
+  const doneToday = count === ITEM_COUNT;
+  const urgent = !doneToday && stats.streak > 0 && hour >= 19;
+
+  const banner = $('streak-banner');
+  let mode = 'fresh';
+  let emoji = '🌱';
+  let status = 'Start vandaag je reeks! Vul 10 kleine dingen in.';
+
+  if (doneToday) {
+    mode = 'done';
+    emoji = '🔥';
+    status = '✓ Vandaag is binnen! Morgenochtend lees je dit terug.';
+  } else if (urgent) {
+    mode = 'urgent';
+    emoji = '🔥';
+    status = `⏰ Red je reeks van ${stats.streak} ${stats.streak === 1 ? 'dag' : 'dagen'}!`;
+  } else if (count > 0) {
+    mode = 'progress';
+    emoji = '🔥';
+    status = `Nog ${ITEM_COUNT - count} ${ITEM_COUNT - count === 1 ? 'ding' : 'dingen'} te gaan vandaag`;
+  } else if (stats.streak > 0) {
+    mode = 'alive';
+    emoji = '🔥';
+    status = 'Houd je reeks levend — ook kleine dingen tellen.';
+  }
+
+  banner.className = `card streak-banner ${mode}`;
+  $('banner-emoji').textContent = emoji;
+  $('banner-streak-num').textContent = String(stats.streak);
+  $('banner-streak-unit').textContent = stats.streak === 1 ? 'dag op rij' : 'dagen op rij';
+  $('banner-status').textContent = status;
   $('progress-count').textContent = String(count);
-  $('progress-ring').style.setProperty('--ring', `${pct}%`);
-  $('progress-label').textContent = count === ITEM_COUNT ? 'Klaar voor vandaag' : `${count} van 10`;
-  $('progress-note').textContent = count === ITEM_COUNT
-    ? 'Morgenochtend lees je dit terug.'
-    : 'Vul alle tien in. Ook de kleine dingen tellen.';
+  $('streak-bar-fill').style.width = `${pct}%`;
+
+  const strip = $('today-week-strip');
+  strip.innerHTML = '';
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const day = shiftKey(todayKey(), -offset);
+    const dayEntry = state.entries.find((item) => item.day === day);
+    const dayCount = filledCount(dayEntry);
+    const isToday = offset === 0;
+
+    const col = document.createElement('div');
+    col.className = 'today-week-day';
+
+    const label = document.createElement('small');
+    label.textContent = new Intl.DateTimeFormat('nl-NL', { weekday: 'short' }).format(dateFromKey(day)).slice(0, 2);
+
+    const dot = document.createElement('div');
+    let cls = 'today-week-dot';
+    if (dayCount === ITEM_COUNT) cls += ' full';
+    else if (dayCount > 0) cls += ' partial';
+    if (isToday) cls += ' is-today';
+    dot.className = cls;
+    dot.textContent = dayCount === ITEM_COUNT ? '✓' : (dayCount > 0 ? String(dayCount) : '');
+
+    col.append(label, dot);
+    strip.append(col);
+  }
 }
 
 function renderMood() {
@@ -1510,7 +1565,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=10').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=11').catch(() => {}));
 }
 
 initApp();

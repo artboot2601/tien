@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Tien">
   <title>Tien — 10 kleine dingen</title>
-  <link rel="manifest" href="manifest.webmanifest?v=10">
+  <link rel="manifest" href="manifest.webmanifest?v=11">
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 
@@ -31,12 +31,22 @@
         <p class="muted">Klein is genoeg. Een kop koffie, een appje, een streep zon.</p>
       </div>
 
-      <div class="card progress-card">
-        <div class="ring" id="progress-ring"><span id="progress-count">0</span></div>
-        <div>
-          <strong id="progress-label">0 van 10</strong>
-          <p id="progress-note" class="muted">Vul alle tien in. Ook de kleine dingen tellen.</p>
+      <div id="streak-banner" class="card streak-banner fresh">
+        <div class="streak-banner-top">
+          <div class="streak-hero">
+            <span id="banner-emoji" class="streak-emoji">🌱</span>
+            <div>
+              <div class="streak-count-row">
+                <strong id="banner-streak-num" class="streak-num">0</strong>
+                <span id="banner-streak-unit" class="streak-unit">dagen op rij</span>
+              </div>
+              <p id="banner-status" class="streak-status">Start vandaag je reeks!</p>
+            </div>
+          </div>
+          <div class="streak-progress-pill"><span id="progress-count">0</span>/10</div>
         </div>
+        <div class="streak-bar"><div id="streak-bar-fill"></div></div>
+        <div id="today-week-strip" class="today-week-strip"></div>
       </div>
 
       <div class="card mood-card">
@@ -228,6 +238,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>
