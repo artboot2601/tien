@@ -3,11 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6c9b2">
+  <meta name="theme-color" content="#f4f1f7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Tien">
   <title>Tien — 10 kleine dingen</title>
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="manifest" href="manifest.webmanifest?v=9">
   <link rel="icon" href="icon-192.png" type="image/png">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 
@@ -169,6 +174,16 @@
       </div>
 
       <div class="card">
+        <strong>Zet als app & widget op je iPhone</strong>
+        <p class="muted small-note">1. Open deze site in <strong>Safari</strong>, tik op <strong>Deel</strong> (vierkantje met pijl) en kies <strong>Zet op beginscherm</strong>. Tien opent dan volledig scherm als echte app.</p>
+        <p class="muted small-note">2. Voor een <strong>beginscherm-widget</strong> (zonder sideloaden): gebruik de gratis Apple <strong>Opdrachten</strong>-app (Open URL → Tien of Coach) of de gratis App Store-app <strong>Scriptable</strong>.</p>
+        <div class="action-stack">
+          <button id="copy-widget-script" class="secondary" type="button">Kopieer gratis Scriptable-widget</button>
+          <button id="copy-coach-link" class="ghost" type="button">Kopieer directe Coach-link voor Opdrachten</button>
+        </div>
+      </div>
+
+      <div class="card">
         <strong>Over Tien</strong>
         <p class="fine">Je lijstjes en chatgesprekken worden alleen lokaal in deze browser op dit toestel bewaard. Er is geen account en geen database. Alleen wanneer jij op een AI-knop drukt of een bericht aan de Coach stuurt, wordt die tekst gebruikt om een antwoord te maken. Maak af en toe een tekstbestand via “Download mijn lijstjes” als back-up.</p>
       </div>
@@ -209,6 +224,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>

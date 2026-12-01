@@ -108,7 +108,7 @@ button.danger { background: #fde8e6; color: #b3372b; width: 100%; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px max(18px, env(safe-area-inset-left));
+  padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 14px max(18px, env(safe-area-inset-left));
   background: rgba(244, 241, 247, 0.92);
   backdrop-filter: blur(12px);
 }

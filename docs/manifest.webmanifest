@@ -1,15 +1,29 @@
 {
   "name": "Tien — 10 kleine dingen per dag",
   "short_name": "Tien",
-  "description": "Schrijf elke dag tien mooie dingen en lees ze de volgende ochtend terug.",
+  "description": "Schrijf elke dag tien mooie dingen, praat met je AI-coach en lees ze de volgende ochtend terug.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f1f7",
-  "theme_color": "#f6c9b2",
+  "theme_color": "#f4f1f7",
   "lang": "nl",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Vandaag schrijven",
+      "short_name": "Vandaag",
+      "url": "./?tab=today",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Praat met AI-coach",
+      "short_name": "Coach",
+      "url": "./?tab=coach",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192" }]
+    }
   ]
 }

@@ -236,6 +236,10 @@ function initApp() {
   buildFields();
   loadSettings();
   renderAll();
+  const initialTab = new URLSearchParams(location.search).get('tab');
+  if (['today', 'coach', 'insights', 'archive', 'settings'].includes(initialTab)) {
+    switchTab(initialTab);
+  }
   maybeGate();
 }
 
@@ -1143,6 +1147,77 @@ $('ai-model').addEventListener('change', (event) => {
   localStorage.setItem(KEY.aiModel, event.target.value);
 });
 
+function scriptableWidgetCode() {
+  const baseUrl = `${location.origin}${location.pathname}`;
+  return `// Tien — iPhone Beginscherm-widget (voor de gratis Scriptable-app)
+const URL_APP = "${baseUrl}";
+const prompts = [
+  "Iets kleins dat je liet lachen",
+  "Een moment van rust vandaag",
+  "Iemand die vriendelijk voor je was",
+  "Iets lekkers dat je at of dronk",
+  "Een klein ding dat je zelf goed deed",
+  "Een geluid, geur of straal zon",
+  "Iets waar je naar uitkijkt"
+];
+
+const now = new Date();
+const prompt = prompts[now.getDay()];
+const dateStr = now.toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "short" });
+
+const w = new ListWidget();
+const grad = new LinearGradient();
+grad.colors = [new Color("#fff4eb"), new Color("#fbd5c0")];
+grad.locations = [0, 1];
+w.backgroundGradient = grad;
+w.setPadding(16, 16, 16, 16);
+w.url = URL_APP;
+
+const top = w.addText("✦ TIEN");
+top.font = Font.boldRoundedSystemFont(12);
+top.textColor = new Color("#e86b3d");
+
+w.addSpacer(6);
+
+const title = w.addText("Wat maakte vandaag goed?");
+title.font = Font.boldRoundedSystemFont(17);
+title.textColor = new Color("#292439");
+title.minimumScaleFactor = 0.8;
+
+w.addSpacer(6);
+
+const sub = w.addText("Tip: " + prompt);
+sub.font = Font.systemFont(12);
+sub.textColor = new Color("#6c5d63");
+sub.lineLimit = 2;
+
+w.addSpacer();
+
+const foot = w.addText(dateStr.charAt(0).toUpperCase() + dateStr.slice(1) + " · Tik om te schrijven");
+foot.font = Font.mediumSystemFont(11);
+foot.textColor = new Color("#9b6a55");
+
+Script.setWidget(w);
+if (!config.runsInWidget) w.presentSmall();
+Script.complete();`;
+}
+
+async function copyToClipboard(text, okMessage) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(okMessage);
+  } catch {
+    toast('Kopiëren lukte niet in deze browser.');
+  }
+}
+
+$('copy-widget-script').addEventListener('click', () => {
+  copyToClipboard(scriptableWidgetCode(), 'Scriptable-widget gekopieerd! Plak hem in de Scriptable-app.');
+});
+$('copy-coach-link').addEventListener('click', () => {
+  copyToClipboard(`${location.origin}${location.pathname}?tab=coach`, 'Coach-link gekopieerd voor Apple Opdrachten.');
+});
+
 $('export-button').addEventListener('click', downloadText);
 $('delete-button').addEventListener('click', async () => {
   if (!confirm('Weet je het zeker? Alle lijsten en je chatgeschiedenis worden verwijderd.')) return;
@@ -1186,7 +1261,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=8').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=9').catch(() => {}));
 }
 
 initApp();
