@@ -16,11 +16,10 @@
   <div class="card setup-card">
     <div class="brand">Tien</div>
     <h1>Jouw lijstjes, ergens veilig bewaard</h1>
-    <p class="muted">Vul de gegevens van je gratis Supabase-project in. Ze blijven alleen in deze browser staan.</p>
-    <label>Project-URL<input id="setup-url" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
-    <label>Anon key<input id="setup-key" type="text" placeholder="eyJhbGciOi..." autocomplete="off" spellcheck="false"></label>
+    <p class="muted">Vul de configuratie van je gratis Firebase-project in. Die blijft alleen in deze browser staan.</p>
+    <label>Firebase-config<textarea id="setup-config" rows="8" placeholder='const firebaseConfig = { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." };' autocomplete="off" spellcheck="false"></textarea></label>
     <button id="setup-save" class="primary">Bewaar en verder</button>
-    <p class="fine">Geen account? Maak er gratis een op <a href="https://supabase.com/" target="_blank" rel="noopener">supabase.com</a>. De SQL voor de tabel staat in <a href="supabase/schema.sql" target="_blank" rel="noopener"><code>supabase/schema.sql</code></a>.</p>
+    <p class="fine">Geen account? Maak er gratis een op <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console.firebase.google.com</a>. De beveiligingsregels staan in <a href="firebase/firestore.rules" target="_blank" rel="noopener"><code>firebase/firestore.rules</code></a>.</p>
   </div>
 </section>
 
@@ -29,7 +28,7 @@
   <div class="card setup-card">
     <div class="brand">Tien</div>
     <h1>Van jou, privé</h1>
-    <p class="muted">Log in met het emailadres dat je in Supabase hebt aangemaakt.</p>
+    <p class="muted">Log in met het emailadres dat je in Firebase hebt aangemaakt.</p>
     <label>Email<input id="auth-email" type="email" autocomplete="email"></label>
     <label>Wachtwoord<input id="auth-password" type="password" autocomplete="current-password"></label>
     <button id="auth-login" class="primary">Inloggen</button>
@@ -134,16 +133,15 @@
       </div>
 
       <div class="card">
-        <strong>Database</strong>
-        <label>Project-URL<input id="config-url" type="url" autocomplete="off"></label>
-        <label>Anon key<input id="config-key" type="text" autocomplete="off" spellcheck="false"></label>
-        <button id="config-save" class="secondary">Bewaar databasegegevens</button>
+        <strong>Firebase-database</strong>
+        <label>Firebase-config<textarea id="config-json" rows="7" autocomplete="off" spellcheck="false"></textarea></label>
+        <button id="config-save" class="secondary">Bewaar configuratie</button>
         <button id="logout-button" class="ghost">Uitloggen</button>
       </div>
 
       <div class="card">
         <strong>Over Tien</strong>
-        <p class="fine">Je lijstjes staan in jouw eigen Supabase-database, beveiligd met je account. De webapp heeft geen server van mij nodig. Echte app-blokkade en een beginscherm-widget bestaan niet in een browser.</p>
+        <p class="fine">Je lijstjes staan in jouw eigen Firebase-database, beveiligd met je account. De webapp heeft geen server van mij nodig. Echte app-blokkade en een beginscherm-widget bestaan niet in een browser.</p>
       </div>
     </section>
   </main>

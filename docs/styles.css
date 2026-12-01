@@ -50,7 +50,7 @@ code { font-size: 12px; background: #eee9f2; padding: 1px 5px; border-radius: 5p
 .check { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 
 label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 10px; color: var(--muted); }
-input, select {
+input, select, textarea {
   display: block;
   width: 100%;
   margin-top: 5px;
@@ -61,7 +61,8 @@ input, select {
   color: var(--ink);
   background: #fff;
 }
-input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+textarea { resize: vertical; min-height: 90px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 
 button {
   font: inherit;

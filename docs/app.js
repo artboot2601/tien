@@ -1,8 +1,7 @@
 const $ = (id) => document.getElementById(id);
 
 const KEY = {
-  url: 'tien.supabaseUrl',
-  anon: 'tien.supabaseKey',
+  firebaseConfig: 'tien.firebaseConfig',
   gateEnabled: 'tien.gateEnabled',
   gateStart: 'tien.gateStart',
   gateEnd: 'tien.gateEnd',
@@ -33,7 +32,11 @@ const PROMPTS = [
 const STOPWORDS = new Set(`dat die het een en van ik te met voor maar niet zijn er op aan ook als dan nog bij om dit uit naar wel wat zo kan was werd wordt hij zij wij jij je me mijn we had heb heeft hebben waren ben bent is veel meer weer hoe waar wie want dus of in de door toen nu al iets even heel echt super gewoon keer dag vandaag gisteren morgen omdat niets geen kon kunnen moet moest zou haar hem hun ons onze deze mij anders toch eens lekker`.split(' '));
 
 const state = {
-  supabase: null,
+  firebase: null,
+  auth: null,
+  db: null,
+  authModule: null,
+  firestoreModule: null,
   user: null,
   entries: [],
   tab: 'today',
@@ -150,43 +153,87 @@ function sampleEntry() {
 
 // ---------- database ----------
 
+const FIREBASE_VERSION = '10.14.1';
+const FIREBASE_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
+
 function showScreen(name) {
   $('setup-screen').hidden = name !== 'setup';
   $('auth-screen').hidden = name !== 'auth';
   $('app').hidden = name !== 'app';
 }
 
-async function initApp() {
-  const url = localStorage.getItem(KEY.url);
-  const anon = localStorage.getItem(KEY.anon);
+function storedFirebaseConfig() {
+  try {
+    const raw = localStorage.getItem(KEY.firebaseConfig);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
-  if (!url || !anon) {
-    $('setup-url').value = url || '';
-    $('setup-key').value = anon || '';
+function parseFirebaseConfig(text) {
+  const config = {};
+  const matches = String(text || '').matchAll(/([a-zA-Z][a-zA-Z0-9]*)\s*:\s*["']([^"']+)["']/g);
+  for (const match of matches) config[match[1]] = match[2];
+
+  const required = ['apiKey', 'authDomain', 'projectId', 'appId'];
+  const missing = required.filter((key) => !config[key]);
+  if (missing.length) {
+    throw new Error('De Firebase-configuratie mist: ' + missing.join(', ') + '.');
+  }
+  return config;
+}
+
+function firebaseConfigText() {
+  const config = storedFirebaseConfig();
+  return config ? JSON.stringify(config, null, 2) : '';
+}
+
+async function initApp() {
+  const config = storedFirebaseConfig();
+
+  if (!config) {
+    $('setup-config').value = firebaseConfigText();
     showScreen('setup');
     return;
   }
 
   try {
-    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-    state.supabase = createClient(url, anon, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-    });
+    const [{ initializeApp }, authModule, firestoreModule] = await Promise.all([
+      import(`${FIREBASE_BASE}/firebase-app.js`),
+      import(`${FIREBASE_BASE}/firebase-auth.js`),
+      import(`${FIREBASE_BASE}/firebase-firestore.js`)
+    ]);
 
-    const { data } = await state.supabase.auth.getSession();
-    if (data && data.session) {
-      await signedIn(data.session.user);
-    } else {
-      showScreen('auth');
-    }
+    state.firebase = initializeApp(config);
+    state.auth = authModule.getAuth(state.firebase);
+    state.db = firestoreModule.getFirestore(state.firebase);
+    state.authModule = authModule;
+    state.firestoreModule = firestoreModule;
+
+    await authModule.setPersistence(state.auth, authModule.browserLocalPersistence).catch(() => {});
+
+    authModule.onAuthStateChanged(state.auth, async (user) => {
+      if (user) {
+        await signedIn(user);
+      } else {
+        state.user = null;
+        state.entries = [];
+        showScreen('auth');
+      }
+    });
   } catch (error) {
-    toast('Database kon niet worden geladen: ' + error.message);
+    toast('Firebase kon niet worden geladen: ' + error.message);
+    $('setup-config').value = firebaseConfigText();
     showScreen('setup');
   }
 }
 
 async function signedIn(user) {
+  const alreadySignedIn = state.user && state.user.uid === user.uid && !$('app').hidden;
   state.user = user;
+  if (alreadySignedIn) return;
+
   showScreen('app');
   $('topbar-status').textContent = user.email || '';
   await loadEntries();
@@ -197,17 +244,20 @@ async function signedIn(user) {
 }
 
 async function loadEntries() {
-  const { data, error } = await state.supabase
-    .from('entries')
-    .select('*')
-    .order('day', { ascending: false });
+  if (!state.db || !state.user) return;
 
-  if (error) {
+  const { collection, getDocs } = state.firestoreModule;
+  try {
+    const snapshot = await getDocs(collection(state.db, 'users', state.user.uid, 'entries'));
+    state.entries = [];
+    snapshot.forEach((entryDoc) => {
+      state.entries.push(normalizeRow({ id: entryDoc.id, ...entryDoc.data() }));
+    });
+    state.entries.sort((a, b) => b.day.localeCompare(a.day));
+  } catch (error) {
     toast('Laden mislukt: ' + error.message);
     state.entries = [];
-    return;
   }
-  state.entries = (data || []).map(normalizeRow);
 }
 
 function normalizeRow(row) {
@@ -218,7 +268,7 @@ function normalizeRow(row) {
   if (!Array.isArray(items)) items = [];
   return {
     id: row.id,
-    day: row.day,
+    day: row.day || row.id,
     items: Array.from({ length: ITEM_COUNT }, (_, i) => String(items[i] ?? '')),
     mood: row.mood ?? null,
     read_at: row.read_at ?? null,
@@ -237,17 +287,45 @@ function entryFor(day) {
 }
 
 async function saveEntry(entry) {
-  if (!state.supabase || !state.user) return;
-  const payload = {
-    user_id: state.user.id,
-    day: entry.day,
-    items: entry.items,
-    mood: entry.mood,
-    read_at: entry.read_at,
-    reflection: entry.reflection
+  if (!state.db || !state.user) return;
+
+  const { doc, setDoc } = state.firestoreModule;
+  try {
+    await setDoc(doc(state.db, 'users', state.user.uid, 'entries', entry.day), {
+      day: entry.day,
+      items: entry.items,
+      mood: entry.mood,
+      read_at: entry.read_at,
+      reflection: entry.reflection,
+      updated_at: new Date().toISOString()
+    }, { merge: true });
+  } catch (error) {
+    toast('Opslaan mislukt: ' + error.message);
+  }
+}
+
+async function deleteAllEntries() {
+  if (!state.db || !state.user) return;
+
+  const { collection, getDocs, deleteDoc, doc } = state.firestoreModule;
+  const snapshot = await getDocs(collection(state.db, 'users', state.user.uid, 'entries'));
+  for (const entryDoc of snapshot.docs) {
+    await deleteDoc(doc(state.db, 'users', state.user.uid, 'entries', entryDoc.id));
+  }
+}
+
+function dutchAuthError(error) {
+  const messages = {
+    'auth/invalid-email': 'Dit emailadres is niet geldig.',
+    'auth/missing-password': 'Vul een wachtwoord in.',
+    'auth/weak-password': 'Het wachtwoord moet minimaal 6 tekens hebben.',
+    'auth/email-already-in-use': 'Er bestaat al een account met dit emailadres.',
+    'auth/invalid-credential': 'Email of wachtwoord klopt niet.',
+    'auth/user-not-found': 'Email of wachtwoord klopt niet.',
+    'auth/wrong-password': 'Email of wachtwoord klopt niet.',
+    'auth/too-many-requests': 'Te veel pogingen. Probeer het later opnieuw.'
   };
-  const { error } = await state.supabase.from('entries').upsert(payload, { onConflict: 'user_id,day' });
-  if (error) toast('Opslaan mislukt: ' + error.message);
+  return messages[error.code] || error.message;
 }
 
 function filledCount(entry) {
@@ -838,8 +916,7 @@ function loadSettings() {
   $('gate-end').value = gateEnd();
   renderAISettings();
   $('ai-key').value = localStorage.getItem(KEY.aiKey) || '';
-  $('config-url').value = localStorage.getItem(KEY.url) || '';
-  $('config-key').value = localStorage.getItem(KEY.anon) || '';
+  $('config-json').value = firebaseConfigText();
   $('data-count').textContent = `${state.entries.length} dagen opgeslagen · ${computeStats().completed} volle dagen`;
 }
 
@@ -893,42 +970,47 @@ function renderAll() {
 // ---------- events ----------
 
 $('setup-save').addEventListener('click', () => {
-  const url = $('setup-url').value.trim().replace(/\/$/, '');
-  const anon = $('setup-key').value.trim();
-  if (!url.startsWith('https://') || !anon) {
-    toast('Vul de project-URL en anon key in.');
-    return;
+  try {
+    const config = parseFirebaseConfig($('setup-config').value);
+    localStorage.setItem(KEY.firebaseConfig, JSON.stringify(config, null, 2));
+    location.reload();
+  } catch (error) {
+    toast(error.message);
   }
-  localStorage.setItem(KEY.url, url);
-  localStorage.setItem(KEY.anon, anon);
-  initApp();
 });
 
 $('auth-login').addEventListener('click', async () => {
-  const email = $('auth-email').value.trim();
-  const password = $('auth-password').value;
-  const { data, error } = await state.supabase.auth.signInWithPassword({ email, password });
-  if (error) {
-    $('auth-error').textContent = error.message;
-    $('auth-error').hidden = false;
+  if (!state.authModule) {
+    toast('Firebase is nog niet geladen.');
     return;
   }
-  $('auth-error').hidden = true;
-  await signedIn(data.user);
+  const email = $('auth-email').value.trim();
+  const password = $('auth-password').value;
+  try {
+    await state.authModule.signInWithEmailAndPassword(state.auth, email, password);
+    $('auth-error').hidden = true;
+  } catch (error) {
+    $('auth-error').textContent = dutchAuthError(error);
+    $('auth-error').hidden = false;
+  }
 });
 
 $('auth-signup').addEventListener('click', async () => {
-  const email = $('auth-email').value.trim();
-  const password = $('auth-password').value;
-  const { data, error } = await state.supabase.auth.signUp({ email, password });
-  if (error) {
-    $('auth-error').textContent = error.message;
-    $('auth-error').hidden = false;
+  if (!state.authModule) {
+    toast('Firebase is nog niet geladen.');
     return;
   }
-  $('auth-error').hidden = true;
-  if (data.session) await signedIn(data.session.user);
-  else toast('Account aangemaakt. Check je email als bevestiging nodig is.');
+  const email = $('auth-email').value.trim();
+  const password = $('auth-password').value;
+  try {
+    const credential = await state.authModule.createUserWithEmailAndPassword(state.auth, email, password);
+    $('auth-error').hidden = true;
+    await state.authModule.sendEmailVerification(credential.user).catch(() => {});
+    toast('Account aangemaakt. Check je email als bevestiging nodig is.');
+  } catch (error) {
+    $('auth-error').textContent = dutchAuthError(error);
+    $('auth-error').hidden = false;
+  }
 });
 
 document.querySelectorAll('.tabbar button').forEach((button) => {
@@ -963,20 +1045,25 @@ $('ai-model').addEventListener('change', (event) => {
 });
 
 $('config-save').addEventListener('click', () => {
-  const url = $('config-url').value.trim().replace(/\/$/, '');
-  const anon = $('config-key').value.trim();
-  if (!url.startsWith('https://') || !anon) { toast('Vul beide velden in.'); return; }
-  localStorage.setItem(KEY.url, url);
-  localStorage.setItem(KEY.anon, anon);
-  toast('Opgeslagen. De app laadt opnieuw…');
-  initApp();
+  try {
+    const config = parseFirebaseConfig($('config-json').value);
+    localStorage.setItem(KEY.firebaseConfig, JSON.stringify(config, null, 2));
+    toast('Opgeslagen. De app laadt opnieuw…');
+    setTimeout(() => location.reload(), 600);
+  } catch (error) {
+    toast(error.message);
+  }
 });
 
 $('export-button').addEventListener('click', downloadText);
 $('delete-button').addEventListener('click', async () => {
   if (!confirm('Weet je het zeker? Alle lijsten worden verwijderd.')) return;
-  const { error } = await state.supabase.from('entries').delete().eq('user_id', state.user.id);
-  if (error) { toast('Wissen mislukt: ' + error.message); return; }
+  try {
+    await deleteAllEntries();
+  } catch (error) {
+    toast('Wissen mislukt: ' + error.message);
+    return;
+  }
   state.entries = [];
   localStorage.removeItem('tien.celebratedDay');
   renderAll();
@@ -984,7 +1071,7 @@ $('delete-button').addEventListener('click', async () => {
 });
 
 $('logout-button').addEventListener('click', async () => {
-  await state.supabase.auth.signOut();
+  if (state.authModule) await state.authModule.signOut(state.auth).catch(() => {});
   state.user = null;
   state.entries = [];
   showScreen('auth');

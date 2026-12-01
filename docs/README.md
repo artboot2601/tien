@@ -1,6 +1,6 @@
 # Tien — webapp
 
-Deze map is de webversie van Tien. Hij staat op GitHub Pages en gebruikt jouw eigen gratis Supabase-project als database. Er staat geen server van mij tussen; je lijstjes vallen onder je eigen Supabase-account.
+Deze map is de webversie van Tien. Hij staat op GitHub Pages en gebruikt jouw eigen gratis Firebase-project als database. Er staat geen server van mij tussen; je lijstjes vallen onder je eigen Firebase-account.
 
 Live: <https://artboot2601.github.io/tien/>
 
@@ -16,19 +16,19 @@ Live: <https://artboot2601.github.io/tien/>
 
 Een browser kan apps op iOS niet écht blokkeren en heeft geen beginscherm-widget. De leespoort werkt binnen de webapp; sluit je de browser, dan is de blokkade weg.
 
-## Supabase eenmalig instellen
+## Firebase eenmalig instellen
 
-1. Maak een gratis project op <https://supabase.com/>.
-2. Open **SQL Editor**, plak de inhoud van `supabase/schema.sql` en klik op **Run**.
-3. Open **Project Settings → API**. Kopieer:
-   - **Project URL** (`https://xxxx.supabase.co`)
-   - **anon / public key** (`eyJhbGciOi...`)
-4. Open de webapp. Op het eerste scherm plak je die twee waarden. Ze blijven alleen in deze browser bewaard.
-5. Maak een account met email en wachtwoord. Als Supabase emailbevestiging aan heeft staan, bevestig dan eerst de mail en log daarna in.
+1. Open <https://console.firebase.google.com/> en maak een gratis project, bijvoorbeeld `tien`.
+2. Open **Build → Firestore Database** en klik op **Create database**. Kies **Production mode** en een regio dicht bij jou.
+3. Open het tabblad **Rules**, plak de inhoud van `firebase/firestore.rules` en klik op **Publish**.
+4. Open **Build → Authentication → Get started**. Zet **Email/Password** aan.
+5. Open **Project settings → General → Your apps**, kies **Web** (`</>`), registreer de app en kopieer het `firebaseConfig`-blok.
+6. Open de webapp. Op het eerste scherm plak je dat hele blok. Het blijft alleen in deze browser bewaard.
+7. Maak in de app een account met email en wachtwoord. Bevestig eventueel de mail van Firebase.
 
-De anon key is geen geheim: Supabase gebruikt hem voor elke client. De beveiliging zit in Row Level Security; elk account ziet alleen eigen rijen.
+De `apiKey` in de Firebase-config is geen geheim: Firebase gebruikt hem voor elke client. De beveiliging zit in de Firestore-regels; elk account ziet alleen zijn eigen map `users/{uid}/entries`.
 
-Supabase vraagt geen leeftijdsverificatie; je logt in met GitHub, Google, Apple of email. Een andere gratis database (Firebase, Neon, Turso, MongoDB Atlas) kan ook, maar elke gedeelde database vereist een account. Zonder account is er geen sync tussen toestellen; dan blijft alleen opslag in de browser over.
+Firebase gebruikt een Google-account en kan daarbij om leeftijdsverificatie vragen. Als dat gebeurt, kun je Firebase niet gebruiken; dan is lokale opslag in de browser het enige alternatief zonder account. Elke gedeelde database (Firebase, Supabase, Neon, Turso, MongoDB Atlas) vereist namelijk een account.
 
 ## AI (optioneel)
 
@@ -46,9 +46,9 @@ Google Gemini kan ook, maar Google kan daarbij om leeftijdsverificatie vragen. K
 
 ## Gegevens en updates
 
-- Lijstjes staan in Supabase, niet in GitHub.
-- Instellingen, API-key en “vandaag al gelezen” staan in de browser. Wis je browsergegevens, dan moet je die opnieuw invullen; je lijstjes blijven dan gewoon in Supabase.
-- Met dezelfde Supabase-login zie je alles terug op een andere telefoon of browser.
+- Lijstjes staan in Firebase/Firestore, niet in GitHub.
+- Instellingen, AI-key, Firebase-config en “vandaag al gelezen” staan in de browser. Wis je browsergegevens, dan moet je die opnieuw invullen; je lijstjes blijven dan gewoon in Firestore.
+- Met dezelfde Firebase-login zie je alles terug op een andere telefoon of browser.
 - Export: **Instellingen → Download mijn lijstjes (tekst)**.
 
 ## Bron
