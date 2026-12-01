@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 
 const KEY = {
-  firebaseConfig: 'tien.firebaseConfig',
+  entries: 'tien.entries',
   gateEnabled: 'tien.gateEnabled',
   gateStart: 'tien.gateStart',
   gateEnd: 'tien.gateEnd',
@@ -10,15 +10,6 @@ const KEY = {
   aiModel: 'tien.aiModel',
   celebrated: 'tien.celebrated',
   gateDone: 'tien.gateDone.'
-};
-
-const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: 'AIzaSyDiNS0cGbaukQPmXhHX2U4BGzpIEo41tiI',
-  authDomain: 'magister-voor-de-goats.firebaseapp.com',
-  projectId: 'magister-voor-de-goats',
-  storageBucket: 'magister-voor-de-goats.firebasestorage.app',
-  messagingSenderId: '1012134826190',
-  appId: '1:1012134826190:web:381790ef049dedacacc09f'
 };
 
 const ITEM_COUNT = 10;
@@ -41,12 +32,6 @@ const PROMPTS = [
 const STOPWORDS = new Set(`dat die het een en van ik te met voor maar niet zijn er op aan ook als dan nog bij om dit uit naar wel wat zo kan was werd wordt hij zij wij jij je me mijn we had heb heeft hebben waren ben bent is veel meer weer hoe waar wie want dus of in de door toen nu al iets even heel echt super gewoon keer dag vandaag gisteren morgen omdat niets geen kon kunnen moet moest zou haar hem hun ons onze deze mij anders toch eens lekker`.split(' '));
 
 const state = {
-  firebase: null,
-  auth: null,
-  db: null,
-  authModule: null,
-  firestoreModule: null,
-  user: null,
   entries: [],
   tab: 'today',
   fields: [],
@@ -160,122 +145,7 @@ function sampleEntry() {
   };
 }
 
-// ---------- database ----------
-
-const FIREBASE_VERSION = '10.14.1';
-const FIREBASE_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
-
-function showScreen(name) {
-  $('setup-screen').hidden = name !== 'setup';
-  $('auth-screen').hidden = name !== 'auth';
-  $('app').hidden = name !== 'app';
-}
-
-function storedFirebaseConfig() {
-  try {
-    const raw = localStorage.getItem(KEY.firebaseConfig);
-    if (raw) {
-      const config = JSON.parse(raw);
-      if (config && config.apiKey && config.projectId) return config;
-    }
-  } catch {
-    // valt terug op de standaardconfiguratie
-  }
-  return DEFAULT_FIREBASE_CONFIG;
-}
-
-function parseFirebaseConfig(text) {
-  const config = {};
-  const matches = String(text || '').matchAll(/([a-zA-Z][a-zA-Z0-9]*)\s*:\s*["']([^"']+)["']/g);
-  for (const match of matches) config[match[1]] = match[2];
-
-  const required = ['apiKey', 'authDomain', 'projectId', 'appId'];
-  const missing = required.filter((key) => !config[key]);
-  if (missing.length) {
-    throw new Error('De Firebase-configuratie mist: ' + missing.join(', ') + '.');
-  }
-  return config;
-}
-
-function firebaseConfigText() {
-  const config = storedFirebaseConfig();
-  return config ? JSON.stringify(config, null, 2) : '';
-}
-
-async function initApp() {
-  const config = storedFirebaseConfig();
-
-  if (!config) {
-    $('setup-config').value = firebaseConfigText();
-    showScreen('setup');
-    return;
-  }
-
-  try {
-    const [{ initializeApp }, authModule, firestoreModule] = await Promise.all([
-      import(`${FIREBASE_BASE}/firebase-app.js`),
-      import(`${FIREBASE_BASE}/firebase-auth.js`),
-      import(`${FIREBASE_BASE}/firebase-firestore.js`)
-    ]);
-
-    state.firebase = initializeApp(config);
-    state.auth = authModule.getAuth(state.firebase);
-    state.db = firestoreModule.getFirestore(state.firebase);
-    state.authModule = authModule;
-    state.firestoreModule = firestoreModule;
-
-    await authModule.setPersistence(state.auth, authModule.browserLocalPersistence).catch(() => {});
-
-    authModule.onAuthStateChanged(state.auth, async (user) => {
-      if (user) {
-        await signedIn(user);
-      } else {
-        state.user = null;
-        state.entries = [];
-        showScreen('auth');
-      }
-    });
-  } catch (error) {
-    toast('Firebase kon niet worden geladen: ' + error.message);
-    $('setup-config').value = firebaseConfigText();
-    showScreen('setup');
-  }
-}
-
-async function signedIn(user) {
-  const alreadySignedIn = state.user && state.user.uid === user.uid && !$('app').hidden;
-  state.user = user;
-  if (alreadySignedIn) return;
-
-  showScreen('app');
-  $('topbar-status').textContent = user.email || '';
-  await loadEntries();
-  buildFields();
-  loadSettings();
-  renderAll();
-  maybeGate();
-}
-
-function entriesCollection() {
-  return state.firestoreModule.collection(state.db, 'apps', 'tien', 'users', state.user.uid, 'entries');
-}
-
-async function loadEntries() {
-  if (!state.db || !state.user) return;
-
-  const { collection, getDocs } = state.firestoreModule;
-  try {
-    const snapshot = await getDocs(entriesCollection());
-    state.entries = [];
-    snapshot.forEach((entryDoc) => {
-      state.entries.push(normalizeRow({ id: entryDoc.id, ...entryDoc.data() }));
-    });
-    state.entries.sort((a, b) => b.day.localeCompare(a.day));
-  } catch (error) {
-    toast('Laden mislukt: ' + error.message);
-    state.entries = [];
-  }
-}
+// ---------- opslag ----------
 
 function normalizeRow(row) {
   let items = row.items;
@@ -284,13 +154,37 @@ function normalizeRow(row) {
   }
   if (!Array.isArray(items)) items = [];
   return {
-    id: row.id,
-    day: row.day || row.id,
+    day: row.day,
     items: Array.from({ length: ITEM_COUNT }, (_, i) => String(items[i] ?? '')),
     mood: row.mood ?? null,
     read_at: row.read_at ?? null,
     reflection: row.reflection ?? null
   };
+}
+
+function hasContent(entry) {
+  return Boolean(entry && (entry.mood || entry.read_at || entry.reflection || entry.items.some((item) => item.trim())));
+}
+
+function loadEntries() {
+  try {
+    const raw = localStorage.getItem(KEY.entries);
+    const rows = raw ? JSON.parse(raw) : [];
+    state.entries = Array.isArray(rows)
+      ? rows.filter((row) => row && row.day).map(normalizeRow).sort((a, b) => b.day.localeCompare(a.day))
+      : [];
+  } catch {
+    state.entries = [];
+    toast('De opgeslagen lijstjes konden niet worden gelezen.');
+  }
+}
+
+function persistEntries() {
+  try {
+    localStorage.setItem(KEY.entries, JSON.stringify(state.entries.filter(hasContent)));
+  } catch (error) {
+    toast('Opslaan mislukt: ' + error.message);
+  }
 }
 
 function entryFor(day) {
@@ -304,45 +198,21 @@ function entryFor(day) {
 }
 
 async function saveEntry(entry) {
-  if (!state.db || !state.user) return;
-
-  const { doc, setDoc } = state.firestoreModule;
-  try {
-    await setDoc(doc(entriesCollection(), entry.day), {
-      day: entry.day,
-      items: entry.items,
-      mood: entry.mood,
-      read_at: entry.read_at,
-      reflection: entry.reflection,
-      updated_at: new Date().toISOString()
-    }, { merge: true });
-  } catch (error) {
-    toast('Opslaan mislukt: ' + error.message);
-  }
+  if (!entry) return;
+  persistEntries();
 }
 
 async function deleteAllEntries() {
-  if (!state.db || !state.user) return;
-
-  const { getDocs, deleteDoc, doc } = state.firestoreModule;
-  const snapshot = await getDocs(entriesCollection());
-  for (const entryDoc of snapshot.docs) {
-    await deleteDoc(doc(entriesCollection(), entryDoc.id));
-  }
+  state.entries = [];
+  localStorage.removeItem(KEY.entries);
 }
 
-function dutchAuthError(error) {
-  const messages = {
-    'auth/invalid-email': 'Dit emailadres is niet geldig.',
-    'auth/missing-password': 'Vul een wachtwoord in.',
-    'auth/weak-password': 'Het wachtwoord moet minimaal 6 tekens hebben.',
-    'auth/email-already-in-use': 'Er bestaat al een account met dit emailadres.',
-    'auth/invalid-credential': 'Email of wachtwoord klopt niet.',
-    'auth/user-not-found': 'Email of wachtwoord klopt niet.',
-    'auth/wrong-password': 'Email of wachtwoord klopt niet.',
-    'auth/too-many-requests': 'Te veel pogingen. Probeer het later opnieuw.'
-  };
-  return messages[error.code] || error.message;
+function initApp() {
+  loadEntries();
+  buildFields();
+  loadSettings();
+  renderAll();
+  maybeGate();
 }
 
 function filledCount(entry) {
@@ -933,8 +803,7 @@ function loadSettings() {
   $('gate-end').value = gateEnd();
   renderAISettings();
   $('ai-key').value = localStorage.getItem(KEY.aiKey) || '';
-  $('config-json').value = firebaseConfigText();
-  $('data-count').textContent = `${state.entries.length} dagen opgeslagen · ${computeStats().completed} volle dagen`;
+  $('data-count').textContent = `${state.entries.filter(hasContent).length} dagen opgeslagen · ${computeStats().completed} volle dagen`;
 }
 
 function exportText() {
@@ -986,50 +855,6 @@ function renderAll() {
 
 // ---------- events ----------
 
-$('setup-save').addEventListener('click', () => {
-  try {
-    const config = parseFirebaseConfig($('setup-config').value);
-    localStorage.setItem(KEY.firebaseConfig, JSON.stringify(config, null, 2));
-    location.reload();
-  } catch (error) {
-    toast(error.message);
-  }
-});
-
-$('auth-login').addEventListener('click', async () => {
-  if (!state.authModule) {
-    toast('Firebase is nog niet geladen.');
-    return;
-  }
-  const email = $('auth-email').value.trim();
-  const password = $('auth-password').value;
-  try {
-    await state.authModule.signInWithEmailAndPassword(state.auth, email, password);
-    $('auth-error').hidden = true;
-  } catch (error) {
-    $('auth-error').textContent = dutchAuthError(error);
-    $('auth-error').hidden = false;
-  }
-});
-
-$('auth-signup').addEventListener('click', async () => {
-  if (!state.authModule) {
-    toast('Firebase is nog niet geladen.');
-    return;
-  }
-  const email = $('auth-email').value.trim();
-  const password = $('auth-password').value;
-  try {
-    const credential = await state.authModule.createUserWithEmailAndPassword(state.auth, email, password);
-    $('auth-error').hidden = true;
-    await state.authModule.sendEmailVerification(credential.user).catch(() => {});
-    toast('Account aangemaakt. Check je email als bevestiging nodig is.');
-  } catch (error) {
-    $('auth-error').textContent = dutchAuthError(error);
-    $('auth-error').hidden = false;
-  }
-});
-
 document.querySelectorAll('.tabbar button').forEach((button) => {
   button.addEventListener('click', () => switchTab(button.dataset.tab));
 });
@@ -1061,17 +886,6 @@ $('ai-model').addEventListener('change', (event) => {
   localStorage.setItem(KEY.aiModel, event.target.value);
 });
 
-$('config-save').addEventListener('click', () => {
-  try {
-    const config = parseFirebaseConfig($('config-json').value);
-    localStorage.setItem(KEY.firebaseConfig, JSON.stringify(config, null, 2));
-    toast('Opgeslagen. De app laadt opnieuw…');
-    setTimeout(() => location.reload(), 600);
-  } catch (error) {
-    toast(error.message);
-  }
-});
-
 $('export-button').addEventListener('click', downloadText);
 $('delete-button').addEventListener('click', async () => {
   if (!confirm('Weet je het zeker? Alle lijsten worden verwijderd.')) return;
@@ -1081,17 +895,13 @@ $('delete-button').addEventListener('click', async () => {
     toast('Wissen mislukt: ' + error.message);
     return;
   }
-  state.entries = [];
+  localStorage.removeItem(KEY.celebrated);
   localStorage.removeItem('tien.celebratedDay');
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith(KEY.gateDone))
+    .forEach((key) => localStorage.removeItem(key));
   renderAll();
   toast('Alle lijsten zijn verwijderd.');
-});
-
-$('logout-button').addEventListener('click', async () => {
-  if (state.authModule) await state.authModule.signOut(state.auth).catch(() => {});
-  state.user = null;
-  state.entries = [];
-  showScreen('auth');
 });
 
 $('reflection-button').addEventListener('click', generateReflection);
@@ -1114,11 +924,11 @@ $('read-close').addEventListener('click', () => closeRead(false));
 $('celebrate-close').addEventListener('click', () => { $('celebration').hidden = true; });
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && state.user && $('app').hidden === false) maybeGate();
+  if (!document.hidden) maybeGate();
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=6').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=7').catch(() => {}));
 }
 
 initApp();

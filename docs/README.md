@@ -1,12 +1,12 @@
 # Tien — webapp
 
-Deze map is de webversie van Tien. Hij staat op GitHub Pages en gebruikt jouw eigen gratis Firebase-project als database. Er staat geen server van mij tussen; je lijstjes vallen onder je eigen Firebase-account.
+Deze map is de webversie van Tien. Hij staat op GitHub Pages en bewaart je lijstjes alleen in de browser van dit toestel. Er is geen account, geen database en geen server van mij tussen.
 
 Live: <https://artboot2601.github.io/tien/>
 
 ## Wat er in zit
 
-- Precies 10 regels per dag, met automatisch opslaan.
+- Precies 10 regels per dag, met automatisch opslaan in de browser.
 - Ochtendpoort: tussen 06:00 en 12:00 opent de app met de lijst van gisteren, kaart voor kaart. Instelbaar in Instellingen.
 - Streak, confetti, mijlpalen (3/7/14/30/50/100/200/365 dagen).
 - Stemming 1–5 met grafiek, weekoverzicht en terugkerende woorden.
@@ -16,13 +16,14 @@ Live: <https://artboot2601.github.io/tien/>
 
 Een browser kan apps op iOS niet écht blokkeren en heeft geen beginscherm-widget. De leespoort werkt binnen de webapp; sluit je de browser, dan is de blokkade weg.
 
-## Firebase
+## Opslag
 
-De app is al gekoppeld aan een Firebase-project met Firestore in `europe-west4` en Email/Password-login. Je hoeft geen configuratie te plakken. Open de webapp en maak een account met email en wachtwoord; daarna worden je lijstjes automatisch bewaard.
+Je lijstjes staan in `localStorage` van deze browser. Dat betekent:
 
-De `apiKey` in de Firebase-config is geen geheim: Firebase gebruikt hem voor elke client. De beveiliging zit in de Firestore-regels; elk account ziet alleen zijn eigen map `apps/tien/users/{uid}/entries`. De regels staan in `firebase/firestore.rules`.
-
-Firebase gebruikt een Google-account en kan daarbij om leeftijdsverificatie vragen. Als dat gebeurt, kun je Firebase niet gebruiken; dan is lokale opslag in de browser het enige alternatief zonder account. Elke gedeelde database (Firebase, Supabase, Neon, Turso, MongoDB Atlas) vereist namelijk een account.
+- Geen account en geen inloggen nodig.
+- Geen sync tussen je telefoon en je iPad.
+- Wis je de browsergegevens, dan ben je je lijstjes kwijt. Maak daarom af en toe een back-up via **Instellingen → Download mijn lijstjes (tekst)**.
+- Vanaf het beginscherm geopend? Dan blijven de gegevens meestal staan zolang je de app niet verwijdert.
 
 ## AI (optioneel)
 
@@ -40,11 +41,10 @@ Google Gemini kan ook, maar Google kan daarbij om leeftijdsverificatie vragen. K
 
 ## Gegevens en updates
 
-- Lijstjes staan in Firebase/Firestore, niet in GitHub.
-- Instellingen, AI-key en “vandaag al gelezen” staan in de browser. Wis je browsergegevens, dan moet je die opnieuw invullen; je lijstjes blijven dan gewoon in Firestore.
-- Met dezelfde Firebase-login zie je alles terug op een andere telefoon of browser.
+- Lijstjes, instellingen, AI-key en “vandaag al gelezen” staan in de browser.
 - Export: **Instellingen → Download mijn lijstjes (tekst)**.
+- Er zijn geen secrets in de repo.
 
 ## Bron
 
-Deze bestanden worden vanuit `ios/Tien`-achtige structuur naar de `docs/`-map van de `tien`-repo gekopieerd. GitHub Pages serveert `docs/` op bovenstaande URL. Er zijn geen secrets in de repo.
+Deze bestanden worden vanuit `web/tien-web` naar de `docs/`-map van de `tien`-repo gekopieerd. GitHub Pages serveert `docs/` op bovenstaande URL.

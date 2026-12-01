@@ -7,41 +7,15 @@
   <title>Tien — 10 kleine dingen</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png" type="image/png">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 
-<!-- Eerste keer: databasegegevens invoeren -->
-<section id="setup-screen" class="screen center" hidden>
-  <div class="card setup-card">
-    <div class="brand">Tien</div>
-    <h1>Jouw lijstjes, ergens veilig bewaard</h1>
-    <p class="muted">Vul de configuratie van je gratis Firebase-project in. Die blijft alleen in deze browser staan.</p>
-    <label>Firebase-config<textarea id="setup-config" rows="8" placeholder='const firebaseConfig = { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." };' autocomplete="off" spellcheck="false"></textarea></label>
-    <button id="setup-save" class="primary">Bewaar en verder</button>
-    <p class="fine">Geen account? Maak er gratis een op <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console.firebase.google.com</a>. De beveiligingsregels staan in <a href="firebase/firestore.rules" target="_blank" rel="noopener"><code>firebase/firestore.rules</code></a>.</p>
-  </div>
-</section>
-
-<!-- Inloggen -->
-<section id="auth-screen" class="screen center" hidden>
-  <div class="card setup-card">
-    <div class="brand">Tien</div>
-    <h1>Van jou, privé</h1>
-    <p class="muted">Log in met het emailadres dat je in Firebase hebt aangemaakt.</p>
-    <label>Email<input id="auth-email" type="email" autocomplete="email"></label>
-    <label>Wachtwoord<input id="auth-password" type="password" autocomplete="current-password"></label>
-    <button id="auth-login" class="primary">Inloggen</button>
-    <button id="auth-signup" class="ghost">Nieuw account maken</button>
-    <p id="auth-error" class="error" hidden></p>
-  </div>
-</section>
-
 <!-- Hoofdapp -->
-<div id="app" hidden>
+<div id="app">
   <header class="topbar">
     <div class="brand small">Tien</div>
-    <div id="topbar-status" class="status"></div>
+    <div id="topbar-status" class="status">Alleen op dit toestel</div>
   </header>
 
   <main>
@@ -133,15 +107,8 @@
       </div>
 
       <div class="card">
-        <strong>Firebase-database</strong>
-        <label>Firebase-config<textarea id="config-json" rows="7" autocomplete="off" spellcheck="false"></textarea></label>
-        <button id="config-save" class="secondary">Bewaar configuratie</button>
-        <button id="logout-button" class="ghost">Uitloggen</button>
-      </div>
-
-      <div class="card">
         <strong>Over Tien</strong>
-        <p class="fine">Je lijstjes staan in jouw eigen Firebase-database, beveiligd met je account. De webapp heeft geen server van mij nodig. Echte app-blokkade en een beginscherm-widget bestaan niet in een browser.</p>
+        <p class="fine">Je lijstjes worden alleen in deze browser op dit toestel bewaard. Er is geen account en er gaat niets naar een server. Maak af en toe een tekstbestand via “Download mijn lijstjes” als back-up. Echte app-blokkade en een beginscherm-widget bestaan niet in een browser.</p>
       </div>
     </section>
   </main>
@@ -179,6 +146,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>
