@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6c9b2">
+  <title>Tien — 10 kleine dingen</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Eerste keer: databasegegevens invoeren -->
+<section id="setup-screen" class="screen center" hidden>
+  <div class="card setup-card">
+    <div class="brand">Tien</div>
+    <h1>Jouw lijstjes, ergens veilig bewaard</h1>
+    <p class="muted">Vul de gegevens van je gratis Supabase-project in. Ze blijven alleen in deze browser staan.</p>
+    <label>Project-URL<input id="setup-url" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+    <label>Anon key<input id="setup-key" type="text" placeholder="eyJhbGciOi..." autocomplete="off" spellcheck="false"></label>
+    <button id="setup-save" class="primary">Bewaar en verder</button>
+    <p class="fine">Geen account? Maak er gratis een op <a href="https://supabase.com/" target="_blank" rel="noopener">supabase.com</a>. De SQL voor de tabel staat in <code>supabase/schema.sql</code>.</p>
+  </div>
+</section>
+
+<!-- Inloggen -->
+<section id="auth-screen" class="screen center" hidden>
+  <div class="card setup-card">
+    <div class="brand">Tien</div>
+    <h1>Van jou, privé</h1>
+    <p class="muted">Log in met het emailadres dat je in Supabase hebt aangemaakt.</p>
+    <label>Email<input id="auth-email" type="email" autocomplete="email"></label>
+    <label>Wachtwoord<input id="auth-password" type="password" autocomplete="current-password"></label>
+    <button id="auth-login" class="primary">Inloggen</button>
+    <button id="auth-signup" class="ghost">Nieuw account maken</button>
+    <p id="auth-error" class="error" hidden></p>
+  </div>
+</section>
+
+<!-- Hoofdapp -->
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="brand small">Tien</div>
+    <div id="topbar-status" class="status"></div>
+  </header>
+
+  <main>
+    <section id="view-today" class="view">
+      <div class="page-head">
+        <p id="today-date" class="kicker"></p>
+        <h1 id="today-title">Wat maakte vandaag goed?</h1>
+        <p class="muted">Klein is genoeg. Een kop koffie, een appje, een streep zon.</p>
+      </div>
+
+      <div class="card progress-card">
+        <div class="ring" id="progress-ring"><span id="progress-count">0</span></div>
+        <div>
+          <strong id="progress-label">0 van 10</strong>
+          <p id="progress-note" class="muted">Vul alle tien in. Ook de kleine dingen tellen.</p>
+        </div>
+      </div>
+
+      <div class="card mood-card">
+        <div class="row"><strong>Hoe voelde vandaag?</strong><span id="mood-label" class="muted"></span></div>
+        <div id="mood-buttons" class="mood-buttons"></div>
+      </div>
+
+      <div id="today-fields" class="fields"></div>
+
+      <div class="card reflection-card" id="today-reflection" hidden>
+        <div class="row"><strong class="sparkle">✦ Een woord terug</strong><span id="reflection-busy" class="muted" hidden>even wachten…</span></div>
+        <p id="reflection-text" class="reflection-text"></p>
+        <p id="reflection-error" class="error" hidden></p>
+        <button id="reflection-button" class="secondary">Schrijf iets terug</button>
+      </div>
+
+      <p id="today-footer" class="fine"></p>
+    </section>
+
+    <section id="view-insights" class="view" hidden>
+      <div class="page-head"><p class="kicker">Jouw patronen</p><h1>Inzicht</h1></div>
+      <div class="card streak-card">
+        <div class="flame">🔥</div>
+        <div><strong id="insight-streak">Nog geen reeks</strong><p id="insight-streak-note" class="muted"></p></div>
+      </div>
+      <div class="card"><strong>Deze week</strong><div id="week-strip" class="week-strip"></div></div>
+      <div class="card"><div class="row"><strong>Stemming</strong><span id="mood-average" class="muted"></span></div><div id="mood-chart"></div></div>
+      <div class="card"><strong>Wat je vaak opschreef</strong><div id="top-words" class="word-chips"></div></div>
+      <div class="card" id="weekly-card">
+        <div class="row"><strong class="sparkle">✦ Weekoverzicht</strong><span id="weekly-busy" class="muted" hidden>even wachten…</span></div>
+        <p id="weekly-text" class="muted"></p>
+        <p id="weekly-error" class="error" hidden></p>
+        <button id="weekly-button" class="secondary">Maak weekoverzicht</button>
+      </div>
+      <div class="card"><strong>Mijlpalen</strong><div id="milestones" class="milestones"></div></div>
+    </section>
+
+    <section id="view-archive" class="view" hidden>
+      <div class="page-head"><p class="kicker">Teruglezen</p><h1>Eerdere dagen</h1></div>
+      <div id="archive-list"></div>
+    </section>
+
+    <section id="view-settings" class="view" hidden>
+      <div class="page-head"><p class="kicker">Jouw instellingen</p><h1>Instellingen</h1></div>
+
+      <div class="card">
+        <strong>Ochtendpoort</strong>
+        <label class="check"><input id="gate-enabled" type="checkbox"> Poort aanzetten</label>
+        <div class="row two">
+          <label>Vanaf<input id="gate-start" type="number" min="0" max="23"></label>
+          <label>Tot<input id="gate-end" type="number" min="1" max="24"></label>
+        </div>
+        <button id="gate-preview" class="secondary">Bekijk hoe lezen werkt</button>
+        <p class="fine">Tussen deze tijden opent de webapp met de lijst van gisteren. Daarna is de rest van de dag vrij.</p>
+      </div>
+
+      <div class="card">
+        <strong class="sparkle">✦ Slimme reflectie (optioneel)</strong>
+        <label>Gemini API-key<input id="ai-key" type="password" placeholder="Plak hier je gratis key" autocomplete="off" spellcheck="false"></label>
+        <label>Model<select id="ai-model">
+          <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+          <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite</option>
+          <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+        </select></label>
+        <p class="fine">De key staat in deze browser. Alleen als je op een knop drukt, gaan je woorden naar Google. Haal een gratis key op bij <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p>
+      </div>
+
+      <div class="card">
+        <strong>Gegevens</strong>
+        <p id="data-count" class="muted"></p>
+        <button id="export-button" class="secondary">Download mijn lijstjes (tekst)</button>
+        <button id="delete-button" class="danger">Wis alle lijsten</button>
+      </div>
+
+      <div class="card">
+        <strong>Database</strong>
+        <label>Project-URL<input id="config-url" type="url" autocomplete="off"></label>
+        <label>Anon key<input id="config-key" type="text" autocomplete="off" spellcheck="false"></label>
+        <button id="config-save" class="secondary">Bewaar databasegegevens</button>
+        <button id="logout-button" class="ghost">Uitloggen</button>
+      </div>
+
+      <div class="card">
+        <strong>Over Tien</strong>
+        <p class="fine">Je lijstjes staan in jouw eigen Supabase-database, beveiligd met je account. De webapp heeft geen server van mij nodig. Echte app-blokkade en een beginscherm-widget bestaan niet in een browser.</p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button data-tab="today" class="active"><span>✎</span>Vandaag</button>
+    <button data-tab="insights"><span>◔</span>Inzicht</button>
+    <button data-tab="archive"><span>▤</span>Teruglezen</button>
+    <button data-tab="settings"><span>⚙</span>Instellingen</button>
+  </nav>
+</div>
+
+<!-- Ochtendpoort / teruglezen -->
+<div id="read-overlay" class="overlay" hidden>
+  <div class="read-wrap">
+    <div class="row"><div><p id="read-kicker" class="kicker">Goedemorgen</p><strong id="read-date"></strong></div><button id="read-close" class="icon-button" aria-label="Sluiten">✕</button></div>
+    <div id="read-card" class="read-card"><span id="read-counter" class="kicker"></span><p id="read-text"></p><p id="read-hint" class="muted">Lees rustig…</p></div>
+    <div class="read-progress"><div id="read-bar"></div></div>
+    <button id="read-next" class="primary" disabled>Volgende</button>
+    <p id="read-footnote" class="fine"></p>
+  </div>
+</div>
+
+<!-- Viering -->
+<div id="celebration" class="overlay" hidden>
+  <div class="celebrate-card">
+    <div id="confetti" class="confetti"></div>
+    <div class="flame big">🔥</div>
+    <div id="celebrate-number" class="celebrate-number">1</div>
+    <h2 id="celebrate-title">Vandaag is vol</h2>
+    <p id="celebrate-note" class="muted"></p>
+    <button id="celebrate-close" class="primary">Verder</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
