@@ -1,7 +1,7 @@
 import Foundation
 
-/// Praat rechtstreeks met de Gemini API vanaf het toestel.
-/// Er is geen eigen server: de key en de teksten gaan alleen naar Google.
+/// Praat met de ingebouwde AI-proxy, Groq of Google Gemini.
+/// Er worden geen lijstjes of gesprekken in een database opgeslagen.
 struct AIService {
     enum AIError: LocalizedError {
         case missingKey
@@ -14,11 +14,11 @@ struct AIService {
         var errorDescription: String? {
             switch self {
             case .missingKey:
-                return "Er is nog geen API-key ingesteld."
+                return "Er is nog geen API-key ingesteld in Instellingen."
             case .badKey:
-                return "De API-key werkt niet. Controleer hem in Instellingen → Slimme reflectie."
+                return "De API-key werkt niet. Controleer hem in Instellingen → AI."
             case .rateLimited:
-                return "De gratis limiet is even bereikt. Probeer het over een paar minuten opnieuw."
+                return "De AI heeft het even druk. Probeer het over een minuutje opnieuw."
             case .blocked:
                 return "Het antwoord werd tegengehouden. Probeer het nog eens met andere woorden."
             case .server(let message):
@@ -29,21 +29,38 @@ struct AIService {
         }
     }
 
+    let provider: AIProvider
     let apiKey: String
     let model: String
+    let builtinEndpoint: String
 
     // MARK: - Publiek
 
     func reflect(entry: DayEntry, streak: Int) async throws -> String {
-        let items = entry.filledItems.enumerated()
+        let items = entry.filledItems
+        guard !items.isEmpty else {
+            throw AIError.server("Schrijf eerst een paar dingen op.")
+        }
+
+        if provider == .builtin {
+            let payload: [String: Any] = [
+                "mode": "reflection",
+                "items": items,
+                "moodLabel": entry.moodText ?? "",
+                "streak": streak
+            ]
+            return try await callBuiltin(payload: payload)
+        }
+
+        let numbered = items.enumerated()
             .map { "\($0.offset + 1). \($0.element)" }
             .joined(separator: "\n")
         let mood = entry.moodText.map { "Mijn stemming vandaag: \($0)." } ?? ""
 
         let prompt = """
-        Hier zijn tien dingen die ik vandaag opschreef:
+        Hier zijn dingen die ik vandaag opschreef:
 
-        \(items)
+        \(numbered)
 
         \(mood)
 
@@ -53,25 +70,43 @@ struct AIService {
         opsomming met streepjes. Eindig met een zin die blijft hangen.
         """
 
-        return try await generate(
+        return try await generateDirect(
             system: Self.reflectionSystem,
-            prompt: prompt,
-            maxTokens: 400
+            messages: [CoachMessage(role: .user, text: prompt)],
+            maxTokens: 360
         )
     }
 
     func weeklyOverview(entries: [DayEntry]) async throws -> String {
-        let days = entries
+        let filtered = entries
             .filter { !$0.filledItems.isEmpty }
             .sorted { $0.date < $1.date }
-            .map { entry -> String in
-                let items = entry.filledItems
-                    .map { "• \(Self.clip($0, to: 120))" }
-                    .joined(separator: "\n")
-                let mood = entry.moodText.map { " (stemming: \($0))" } ?? ""
-                return "\(NLDate.longString(for: entry.date))\(mood)\n\(items)"
+
+        guard !filtered.isEmpty else {
+            throw AIError.server("Er zijn nog geen ingevulde dagen om samen te vatten.")
+        }
+
+        if provider == .builtin {
+            let daysPayload: [[String: Any]] = filtered.map { entry in
+                [
+                    "day": NLDate.longString(for: entry.date),
+                    "moodLabel": entry.moodText ?? "",
+                    "items": entry.filledItems.map { Self.clip($0, to: 160) }
+                ]
             }
-            .joined(separator: "\n\n")
+            return try await callBuiltin(payload: [
+                "mode": "weekly",
+                "days": daysPayload
+            ])
+        }
+
+        let days = filtered.map { entry -> String in
+            let items = entry.filledItems
+                .map { "• \(Self.clip($0, to: 120))" }
+                .joined(separator: "\n")
+            let mood = entry.moodText.map { " (stemming: \($0))" } ?? ""
+            return "\(NLDate.longString(for: entry.date))\(mood)\n\(items)"
+        }.joined(separator: "\n\n")
 
         let prompt = """
         Dit schreef ik de afgelopen dagen op:
@@ -81,22 +116,164 @@ struct AIService {
         Geef een weekoverzicht van 120 tot 160 woorden in het Nederlands. \
         Benoem welke thema's terugkwamen, wat opviel in de toon of in de \
         momenten, en geef één kleine, haalbare suggestie voor volgende week. \
-        Geen opsomming per dag, geen streepjeslijst, geen vragen. Als er weinig \
-        dagen zijn, zeg dat dan vriendelijk en benoem wat er wél staat.
+        Geen opsomming per dag, geen streepjeslijst, geen vragen.
         """
 
-        return try await generate(
+        return try await generateDirect(
             system: Self.weeklySystem,
-            prompt: prompt,
-            maxTokens: 600
+            messages: [CoachMessage(role: .user, text: prompt)],
+            maxTokens: 520
         )
+    }
+
+    func chat(
+        messages: [CoachMessage],
+        todayEntry: DayEntry?,
+        streak: Int,
+        includeContext: Bool
+    ) async throws -> String {
+        let recent = Array(messages.suffix(16))
+        guard !recent.isEmpty else {
+            throw AIError.server("Typ eerst een bericht.")
+        }
+
+        if provider == .builtin {
+            var payload: [String: Any] = [
+                "mode": "chat",
+                "messages": recent.map { [
+                    "role": $0.role.rawValue,
+                    "text": Self.clip($0.text, to: 1200)
+                ] }
+            ]
+            if includeContext {
+                payload["context"] = [
+                    "todayItems": todayEntry?.filledItems ?? [],
+                    "todayMood": todayEntry?.moodText ?? "",
+                    "streak": streak
+                ]
+            }
+            return try await callBuiltin(payload: payload)
+        }
+
+        var system = Self.coachSystem
+        if includeContext {
+            var lines: [String] = []
+            if let mood = todayEntry?.moodText {
+                lines.append("Stemming vandaag: \(mood).")
+            }
+            if streak > 0 {
+                lines.append("Huidige reeks: \(streak) \(streak == 1 ? "dag" : "dagen").")
+            }
+            let items = todayEntry?.filledItems ?? []
+            if !items.isEmpty {
+                let numbered = items.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+                lines.append("Vandaag al opgeschreven (\(items.count)/10):\n\(numbered)")
+            }
+            if !lines.isEmpty {
+                system += "\n\nAchtergrond van vandaag:\n" + lines.joined(separator: "\n")
+            }
+        }
+
+        return try await generateDirect(system: system, messages: recent, maxTokens: 420)
     }
 
     // MARK: - Netwerk
 
-    private func generate(system: String, prompt: String, maxTokens: Int) async throws -> String {
-        guard !apiKey.isEmpty else { throw AIError.missingKey }
+    private func callBuiltin(payload: [String: Any]) async throws -> String {
+        guard let url = URL(string: builtinEndpoint) else {
+            throw AIError.server("Ongeldige AI-server URL.")
+        }
 
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 45
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        let (data, response) = try await makeSession().data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+
+        if status == 429 {
+            throw AIError.rateLimited
+        }
+        guard (200..<300).contains(status) else {
+            if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let msg = json["error"] as? String, !msg.isEmpty {
+                throw AIError.server(msg)
+            }
+            throw AIError.server("De ingebouwde AI is tijdelijk niet bereikbaar (\(status)).")
+        }
+
+        guard
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let text = (json["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !text.isEmpty
+        else {
+            throw AIError.empty
+        }
+        return text
+    }
+
+    private func generateDirect(system: String, messages: [CoachMessage], maxTokens: Int) async throws -> String {
+        guard !apiKey.isEmpty else { throw AIError.missingKey }
+        switch provider {
+        case .groq:
+            return try await callGroq(system: system, messages: messages, maxTokens: maxTokens)
+        case .gemini:
+            return try await callGemini(system: system, messages: messages, maxTokens: maxTokens)
+        case .builtin:
+            throw AIError.server("Onverwachte AI-modus.")
+        }
+    }
+
+    private func callGroq(system: String, messages: [CoachMessage], maxTokens: Int) async throws -> String {
+        guard let url = URL(string: "https://api.groq.com/openai/v1/chat/completions") else {
+            throw AIError.missingKey
+        }
+
+        var apiMessages: [[String: String]] = [["role": "system", "content": system]]
+        for msg in messages {
+            apiMessages.append(["role": msg.role.rawValue, "content": msg.text])
+        }
+
+        let body: [String: Any] = [
+            "model": model,
+            "messages": apiMessages,
+            "temperature": 0.85,
+            "top_p": 0.95,
+            "max_tokens": maxTokens
+        ]
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 45
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await makeSession().data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+
+        if status == 401 || status == 403 { throw AIError.badKey }
+        if status == 429 { throw AIError.rateLimited }
+        guard (200..<300).contains(status) else {
+            let message = Self.errorMessage(from: data) ?? "Er ging iets mis bij Groq (\(status))."
+            throw AIError.server(message)
+        }
+
+        guard
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let choices = json["choices"] as? [[String: Any]],
+            let message = choices.first?["message"] as? [String: Any],
+            let text = (message["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !text.isEmpty
+        else {
+            throw AIError.empty
+        }
+        return text
+    }
+
+    private func callGemini(system: String, messages: [CoachMessage], maxTokens: Int) async throws -> String {
         guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent") else {
             throw AIError.missingKey
         }
@@ -110,16 +287,17 @@ struct AIService {
             generation["thinkingConfig"] = ["thinkingBudget": 0]
         }
 
+        let contents: [[String: Any]] = messages.map { msg in
+            [
+                "role": msg.role == .assistant ? "model" : "user",
+                "parts": [["text": msg.text]]
+            ]
+        }
+
         let body: [String: Any] = [
             "systemInstruction": ["parts": [["text": system]]],
-            "contents": [["role": "user", "parts": [["text": prompt]]]],
-            "generationConfig": generation,
-            "safetySettings": [
-                ["category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_ONLY_HIGH"],
-                ["category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_ONLY_HIGH"],
-                ["category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_ONLY_HIGH"],
-                ["category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_ONLY_HIGH"]
-            ]
+            "contents": contents,
+            "generationConfig": generation
         ]
 
         var request = URLRequest(url: url)
@@ -129,22 +307,13 @@ struct AIService {
         request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 45
-        configuration.timeoutIntervalForResource = 60
-        let session = URLSession(configuration: configuration)
-
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await makeSession().data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
 
-        if status == 400 || status == 403 {
-            throw AIError.badKey
-        }
-        if status == 429 {
-            throw AIError.rateLimited
-        }
+        if status == 400 || status == 403 { throw AIError.badKey }
+        if status == 429 { throw AIError.rateLimited }
         guard (200..<300).contains(status) else {
-            let message = Self.errorMessage(from: data) ?? "Er ging iets mis bij de AI (\(status))."
+            let message = Self.errorMessage(from: data) ?? "Er ging iets mis bij Gemini (\(status))."
             throw AIError.server(message)
         }
 
@@ -176,6 +345,13 @@ struct AIService {
         return text
     }
 
+    private func makeSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 45
+        configuration.timeoutIntervalForResource = 60
+        return URLSession(configuration: configuration)
+    }
+
     private static func errorMessage(from data: Data) -> String? {
         guard
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -203,5 +379,13 @@ struct AIService {
     schrijft in het Nederlands, in de tweede persoon, zonder therapeutische \
     claims of medische adviezen. Je bent concreet en nooit zweverig. Je \
     gebruikt geen emoji's en geen opsommingen met streepjes.
+    """
+
+    private static let coachSystem = """
+    Je bent Tien-coach: een rustige, warme en nuchtere gesprekspartner bij de \
+    dagboek-app Tien, waarin iemand elke dag tien kleine goede dingen opschrijft. \
+    Spreek Nederlands met "je". Houd antwoorden kort en natuurlijk (2 tot 4 zinnen). \
+    Help rustig terugblikken of kleine goede dingen vinden. Geen therapeutische \
+    claims, geen zweverige clichés en geen emoji's.
     """
 }

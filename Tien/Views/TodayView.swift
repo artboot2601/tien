@@ -37,7 +37,7 @@ struct TodayView: View {
                     moodCard
                     fields
                     footer
-                    if store.todayIsComplete {
+                    if store.todayFilledCount >= 3 || (todayEntry?.reflection?.isEmpty == false) {
                         reflectionCard
                     }
                 }
@@ -259,24 +259,24 @@ struct TodayView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if ai.hasKey {
-                Text("Laat Tien kort reageren op wat je vandaag opschreef. Alleen deze lijst gaat naar Google, alleen als je erom vraagt.")
+            } else if ai.isReady {
+                Text("Laat Tien kort en warm reageren op wat je vandaag opschreef.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Zet een gratis Gemini-key in Instellingen en Tien schrijft een korte, warme reactie op je lijst.")
+                Text("Kies een AI-provider of plak een gratis key in Instellingen voor een warme reactie op je lijst.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if ai.hasKey {
+            if ai.isReady {
                 Button {
                     Task { await generateReflection() }
                 } label: {
                     Label(
-                        (todayEntry?.reflection?.isEmpty == false) ? "Opnieuw" : "Schrijf iets terug",
+                        (todayEntry?.reflection?.isEmpty == false) ? "Nieuwe reflectie" : "Schrijf iets terug",
                         systemImage: "wand.and.stars"
                     )
                     .font(.subheadline.weight(.semibold))

@@ -16,6 +16,9 @@ struct RootView: View {
             TodayView()
                 .tabItem { Label("Vandaag", systemImage: "square.and.pencil") }
 
+            CoachView()
+                .tabItem { Label("Coach", systemImage: "sparkles") }
+
             InsightsView()
                 .tabItem { Label("Inzicht", systemImage: "chart.line.uptrend.xyaxis") }
 

@@ -259,23 +259,23 @@ struct InsightsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if !ai.hasKey {
-                Text("Zet een gratis Gemini-key in Instellingen en vraag hier een warm overzicht van je week.")
+            } else if !ai.isReady {
+                Text("Kies een AI-provider in Instellingen om hier een warm overzicht van je week te vragen.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Laat de app je week samenvatten: thema's, wat opviel, en één kleine tip.")
+                Text("Laat de AI je week samenvatten: thema's, wat opviel, en één kleine tip.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if ai.hasKey {
+            if ai.isReady {
                 Button {
                     Task { await generateWeekly() }
                 } label: {
-                    Label(weeklyText == nil ? "Maak weekoverzicht" : "Opnieuw", systemImage: "wand.and.stars")
+                    Label(weeklyText == nil ? "Maak weekoverzicht" : "Nieuw weekoverzicht", systemImage: "wand.and.stars")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
@@ -285,7 +285,7 @@ struct InsightsView: View {
                 .disabled(isGenerating || store.entries.isEmpty)
                 .opacity(isGenerating || store.entries.isEmpty ? 0.5 : 1)
 
-                Text("Alleen de lijstjes van de afgelopen 7 dagen gaan naar Google. Verder verlaat niets je toestel.")
+                Text("Alleen de lijstjes van de afgelopen 7 dagen worden gebruikt voor de samenvatting. Er is geen database.")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)

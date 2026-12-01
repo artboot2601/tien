@@ -7,3 +7,5 @@ Payload/
 *.dSYM
 .DS_Store
 xcuserdata/
+.netlify/
+node_modules/

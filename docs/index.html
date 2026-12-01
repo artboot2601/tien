@@ -7,7 +7,7 @@
   <title>Tien — 10 kleine dingen</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png" type="image/png">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 
@@ -15,7 +15,7 @@
 <div id="app">
   <header class="topbar">
     <div class="brand small">Tien</div>
-    <div id="topbar-status" class="status">Alleen op dit toestel</div>
+    <div id="topbar-status" class="status">Alleen op dit toestel · <span class="sparkle">✦ AI actief</span></div>
   </header>
 
   <main>
@@ -42,13 +42,63 @@
       <div id="today-fields" class="fields"></div>
 
       <div class="card reflection-card" id="today-reflection" hidden>
-        <div class="row"><strong class="sparkle">✦ Een woord terug</strong><span id="reflection-busy" class="muted" hidden>even wachten…</span></div>
+        <div class="row"><strong class="sparkle">✦ Een woord terug</strong><span id="reflection-busy" class="muted" hidden>even nadenken…</span></div>
         <p id="reflection-text" class="reflection-text"></p>
         <p id="reflection-error" class="error" hidden></p>
-        <button id="reflection-button" class="secondary">Schrijf iets terug</button>
+        <div class="action-stack">
+          <button id="reflection-button" class="secondary">Schrijf iets terug</button>
+          <button id="today-open-coach" class="ghost" type="button">Praat hierover met de AI-coach →</button>
+        </div>
+      </div>
+
+      <div class="card coach-cta-card" id="today-coach-cta">
+        <div class="row">
+          <div>
+            <strong class="sparkle">✦ Even vast of praten over je dag?</strong>
+            <p class="muted small-note">De AI-coach helpt je rustig terugblikken of kleine dingen vinden.</p>
+          </div>
+          <button id="today-cta-coach-btn" class="pill-button" type="button">Open Coach</button>
+        </div>
       </div>
 
       <p id="today-footer" class="fine"></p>
+    </section>
+
+    <section id="view-coach" class="view" hidden>
+      <div class="page-head">
+        <p class="kicker">✦ AI-coach</p>
+        <h1>Praat over je dag</h1>
+        <p class="muted">Stel een vraag, vertel hoe het ging of vraag om hulp bij je 10 kleine dingen.</p>
+      </div>
+
+      <div class="card coach-card">
+        <div class="coach-toolbar">
+          <label class="check compact">
+            <input id="coach-context" type="checkbox" checked>
+            <span>Gebruik lijstje van vandaag</span>
+          </label>
+          <button id="coach-reset" class="text-button" type="button">Nieuw gesprek</button>
+        </div>
+
+        <div id="coach-messages" class="coach-messages" aria-live="polite"></div>
+
+        <div id="coach-starters" class="coach-starters">
+          <button type="button" class="coach-chip" data-prompt="Ik weet even niet wat ik moet opschrijven. Help me 3 kleine goede dingen van vandaag te vinden.">Help me kleine dingen vinden</button>
+          <button type="button" class="coach-chip" data-prompt="Wil je rustig met me reflecteren op mijn dag en wat ik heb opgeschreven?">Reflecteer op mijn dag</button>
+          <button type="button" class="coach-chip" data-prompt="Ik had best een zware dag vandaag en vind het lastig om iets positiefs te zien.">Ik had een zware dag</button>
+          <button type="button" class="coach-chip" data-prompt="Stel me één fijne vraag om mijn dag rustig af te sluiten.">Avondvraag</button>
+        </div>
+
+        <p id="coach-busy" class="muted small-note" hidden>✦ Tien-coach denkt even mee…</p>
+        <p id="coach-error" class="error" hidden></p>
+
+        <form id="coach-form" class="coach-composer">
+          <textarea id="coach-input" rows="1" placeholder="Vertel iets over je dag…" maxlength="1200" aria-label="Bericht aan AI-coach"></textarea>
+          <button id="coach-send" class="primary send-btn" type="submit">Verstuur</button>
+        </form>
+      </div>
+
+      <p class="fine">Je gesprek blijft alleen lokaal in deze browser. Er is geen account en geen database.</p>
     </section>
 
     <section id="view-insights" class="view" hidden>
@@ -61,8 +111,8 @@
       <div class="card"><div class="row"><strong>Stemming</strong><span id="mood-average" class="muted"></span></div><div id="mood-chart"></div></div>
       <div class="card"><strong>Wat je vaak opschreef</strong><div id="top-words" class="word-chips"></div></div>
       <div class="card" id="weekly-card">
-        <div class="row"><strong class="sparkle">✦ Weekoverzicht</strong><span id="weekly-busy" class="muted" hidden>even wachten…</span></div>
-        <p id="weekly-text" class="muted"></p>
+        <div class="row"><strong class="sparkle">✦ AI-weekoverzicht</strong><span id="weekly-busy" class="muted" hidden>even nadenken…</span></div>
+        <p id="weekly-text" class="muted reflection-text"></p>
         <p id="weekly-error" class="error" hidden></p>
         <button id="weekly-button" class="secondary">Maak weekoverzicht</button>
       </div>
@@ -89,32 +139,45 @@
       </div>
 
       <div class="card">
-        <strong class="sparkle">✦ Slimme reflectie (optioneel)</strong>
-        <label>AI-provider<select id="ai-provider">
-          <option value="groq">Groq (gratis)</option>
-          <option value="gemini">Google Gemini</option>
-        </select></label>
-        <label><span id="ai-key-label">Groq API-key</span><input id="ai-key" type="password" placeholder="Plak hier je gratis key" autocomplete="off" spellcheck="false"></label>
-        <label>Model<select id="ai-model"></select></label>
-        <p id="ai-help" class="fine"></p>
+        <div class="row">
+          <strong class="sparkle">✦ Ingebouwde AI</strong>
+          <span id="ai-mode-badge" class="ai-badge">Direct actief</span>
+        </div>
+        <p id="ai-summary" class="muted small-note">Je hoeft niets in te stellen: de AI-coach, dagelijkse reflectie en weekoverzicht werken direct zonder API-key.</p>
+        <details class="advanced-ai">
+          <summary>Geavanceerd: andere AI-provider kiezen</summary>
+          <div class="advanced-ai-body">
+            <label>AI-bron<select id="ai-provider">
+              <option value="builtin">Ingebouwde AI (standaard, geen key nodig)</option>
+              <option value="groq">Eigen Groq API-key</option>
+              <option value="gemini">Eigen Google Gemini API-key</option>
+            </select></label>
+            <div id="ai-custom-fields" hidden>
+              <label><span id="ai-key-label">API-key</span><input id="ai-key" type="password" placeholder="Plak hier je key" autocomplete="off" spellcheck="false"></label>
+              <label>Model<select id="ai-model"></select></label>
+            </div>
+            <p id="ai-help" class="fine"></p>
+          </div>
+        </details>
       </div>
 
       <div class="card">
         <strong>Gegevens</strong>
         <p id="data-count" class="muted"></p>
         <button id="export-button" class="secondary">Download mijn lijstjes (tekst)</button>
-        <button id="delete-button" class="danger">Wis alle lijsten</button>
+        <button id="delete-button" class="danger">Wis alle lijsten en chat</button>
       </div>
 
       <div class="card">
         <strong>Over Tien</strong>
-        <p class="fine">Je lijstjes worden alleen in deze browser op dit toestel bewaard. Er is geen account en er gaat niets naar een server. Maak af en toe een tekstbestand via “Download mijn lijstjes” als back-up. Echte app-blokkade en een beginscherm-widget bestaan niet in een browser.</p>
+        <p class="fine">Je lijstjes en chatgesprekken worden alleen lokaal in deze browser op dit toestel bewaard. Er is geen account en geen database. Alleen wanneer jij op een AI-knop drukt of een bericht aan de Coach stuurt, wordt die tekst gebruikt om een antwoord te maken. Maak af en toe een tekstbestand via “Download mijn lijstjes” als back-up.</p>
       </div>
     </section>
   </main>
 
   <nav class="tabbar">
     <button data-tab="today" class="active"><span>✎</span>Vandaag</button>
+    <button data-tab="coach"><span>✦</span>Coach</button>
     <button data-tab="insights"><span>◔</span>Inzicht</button>
     <button data-tab="archive"><span>▤</span>Teruglezen</button>
     <button data-tab="settings"><span>⚙</span>Instellingen</button>
@@ -146,6 +209,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

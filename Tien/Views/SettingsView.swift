@@ -40,8 +40,9 @@ struct SettingsView: View {
                 isPresented: $showDeleteConfirm,
                 titleVisibility: .visible
             ) {
-                Button("Wis alle lijsten", role: .destructive) {
+                Button("Wis alle lijsten en chat", role: .destructive) {
                     store.deleteAll()
+                    ai.clearChat()
                 }
                 Button("Annuleer", role: .cancel) { }
             } message: {
@@ -142,62 +143,86 @@ struct SettingsView: View {
 
     private var aiSection: some View {
         Section {
-            if ai.hasKey {
+            Picker("AI-bron", selection: $ai.provider) {
+                ForEach(AIProvider.allCases) { item in
+                    Text(item.title).tag(item)
+                }
+            }
+
+            if ai.provider == .builtin {
                 HStack {
-                    Label("Slimme reflectie", systemImage: "sparkles")
+                    Label("Ingebouwde AI", systemImage: "sparkles")
                     Spacer()
-                    Text("Aan")
-                        .foregroundStyle(.secondary)
-                }
-
-                Picker("Model", selection: $ai.model) {
-                    ForEach(AIStore.models) { model in
-                        Text(model.title).tag(model.id)
-                    }
-                }
-
-                Button("Verwijder API-key", role: .destructive) {
-                    showRemoveKeyConfirm = true
+                    Text("Direct actief")
+                        .foregroundStyle(Theme.accent)
                 }
             } else {
-                if showKeyField {
-                    SecureField("Plak hier je Gemini API-key", text: $keyDraft)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .font(.system(.footnote, design: .monospaced))
-
-                    Button("Bewaar key") {
-                        saveKey()
+                if ai.hasKey {
+                    HStack {
+                        Label("Eigen \(ai.provider.shortTitle)-key", systemImage: "key.fill")
+                        Spacer()
+                        Text("Bewaard")
+                            .foregroundStyle(.secondary)
                     }
-                    .disabled(keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                    Button("Annuleer", role: .cancel) {
-                        showKeyField = false
-                        keyDraft = ""
+                    if !ai.availableModels.isEmpty {
+                        Picker("Model", selection: $ai.model) {
+                            ForEach(ai.availableModels) { model in
+                                Text(model.title).tag(model.id)
+                            }
+                        }
+                    }
+
+                    Button("Verwijder API-key", role: .destructive) {
+                        showRemoveKeyConfirm = true
                     }
                 } else {
-                    Button {
-                        showKeyField = true
-                    } label: {
-                        Label("Zet een gratis Gemini-key", systemImage: "key")
+                    if showKeyField {
+                        SecureField("Plak hier je \(ai.provider.shortTitle) API-key", text: $keyDraft)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(.system(.footnote, design: .monospaced))
+
+                        Button("Bewaar key") {
+                            saveKey()
+                        }
+                        .disabled(keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        Button("Annuleer", role: .cancel) {
+                            showKeyField = false
+                            keyDraft = ""
+                        }
+                    } else {
+                        Button {
+                            showKeyField = true
+                        } label: {
+                            Label("Plak eigen \(ai.provider.shortTitle)-key", systemImage: "key")
+                        }
+                    }
+
+                    if let keyMessage {
+                        Text(keyMessage)
+                            .font(.caption)
+                            .foregroundStyle(keyMessage.hasPrefix("Bewaard") ? .green : .red)
                     }
                 }
 
-                if let keyMessage {
-                    Text(keyMessage)
-                        .font(.caption)
-                        .foregroundStyle(keyMessage.hasPrefix("Bewaard") ? .green : .red)
+                if ai.provider == .groq {
+                    Link(destination: URL(string: "https://console.groq.com/keys")!) {
+                        Label("Gratis key via console.groq.com/keys", systemImage: "arrow.up.right.square")
+                            .font(.subheadline)
+                    }
+                } else {
+                    Link(destination: URL(string: "https://aistudio.google.com/app/apikey")!) {
+                        Label("Gratis key via Google AI Studio", systemImage: "arrow.up.right.square")
+                            .font(.subheadline)
+                    }
                 }
             }
-
-            Link(destination: URL(string: "https://aistudio.google.com/app/apikey")!) {
-                Label("Haal een gratis key bij Google AI Studio", systemImage: "arrow.up.right.square")
-                    .font(.subheadline)
-            }
         } header: {
-            Text("Slimme reflectie (AI)")
+            Text("AI-coach & reflectie")
         } footer: {
-            Text("Optioneel. De key wordt versleuteld in de Keychain van dit toestel bewaard en staat nooit in de app of de repo. Alleen als je op de knop drukt, gaan je lijstjes naar Google. Zonder key werkt de app gewoon, ook met alle inzichten.")
+            Text("Standaard staat de ingebouwde AI aan zonder dat je een API-key nodig hebt. Je lijstjes en chat blijven alleen lokaal op je iPhone — er is geen account en geen database.")
         }
     }
 
@@ -237,7 +262,7 @@ struct SettingsView: View {
                 }
             }
 
-            Button("Wis alle lijsten", role: .destructive) {
+            Button("Wis alle lijsten en chat", role: .destructive) {
                 showDeleteConfirm = true
             }
         }
@@ -248,11 +273,11 @@ struct SettingsView: View {
             HStack {
                 Text("Tien")
                 Spacer()
-                Text("Versie 1.1")
+                Text("Versie 1.2")
                     .foregroundStyle(.secondary)
             }
 
-            Text("Je lijstjes staan op je toestel. Geen account, geen server, geen reclame. Alleen als je zelf een reflectie vraagt, gaan die woorden naar de AI-provider.")
+            Text("Je lijstjes en chatgesprekken staan alleen lokaal op je iPhone. Geen account, geen database, geen reclame.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

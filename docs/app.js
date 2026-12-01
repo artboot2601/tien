@@ -1,7 +1,11 @@
 const $ = (id) => document.getElementById(id);
 
+const BUILTIN_AI_URL = 'https://tien-ai.art-wolff2000.workers.dev/api/ai';
+
 const KEY = {
   entries: 'tien.entries',
+  chat: 'tien.chat',
+  coachContext: 'tien.coachContext',
   gateEnabled: 'tien.gateEnabled',
   gateStart: 'tien.gateStart',
   gateEnd: 'tien.gateEnd',
@@ -33,6 +37,7 @@ const STOPWORDS = new Set(`dat die het een en van ik te met voor maar niet zijn 
 
 const state = {
   entries: [],
+  chat: [],
   tab: 'today',
   fields: [],
   saveTimer: null,
@@ -40,7 +45,8 @@ const state = {
   read: null,
   readTimer: null,
   busyReflection: false,
-  busyWeekly: false
+  busyWeekly: false,
+  busyCoach: false
 };
 
 // ---------- datumhulp ----------
@@ -81,12 +87,6 @@ function relativeDate(key) {
   return longDate(key);
 }
 
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[char]));
-}
-
 function toast(message) {
   const el = $('toast');
   el.textContent = message;
@@ -105,6 +105,7 @@ function setting(key, fallback) {
 function gateEnabled() { return setting(KEY.gateEnabled, 'true') === 'true'; }
 function gateStart() { return Number(setting(KEY.gateStart, '6')); }
 function gateEnd() { return Number(setting(KEY.gateEnd, '12')); }
+function coachContextEnabled() { return setting(KEY.coachContext, 'true') === 'true'; }
 
 function inMorningWindow() {
   const hour = new Date().getHours();
@@ -145,7 +146,7 @@ function sampleEntry() {
   };
 }
 
-// ---------- opslag ----------
+// ---------- lokale opslag (geen database) ----------
 
 function normalizeRow(row) {
   let items = row.items;
@@ -187,6 +188,26 @@ function persistEntries() {
   }
 }
 
+function loadChat() {
+  try {
+    const raw = localStorage.getItem(KEY.chat);
+    const items = raw ? JSON.parse(raw) : [];
+    state.chat = Array.isArray(items)
+      ? items.filter((msg) => msg && (msg.role === 'user' || msg.role === 'assistant') && typeof msg.text === 'string').slice(-30)
+      : [];
+  } catch {
+    state.chat = [];
+  }
+}
+
+function persistChat() {
+  try {
+    localStorage.setItem(KEY.chat, JSON.stringify(state.chat.slice(-30)));
+  } catch {
+    // negeer opslaglimiet voor chat
+  }
+}
+
 function entryFor(day) {
   let entry = state.entries.find((item) => item.day === day);
   if (!entry) {
@@ -202,13 +223,16 @@ async function saveEntry(entry) {
   persistEntries();
 }
 
-async function deleteAllEntries() {
+async function deleteAllData() {
   state.entries = [];
+  state.chat = [];
   localStorage.removeItem(KEY.entries);
+  localStorage.removeItem(KEY.chat);
 }
 
 function initApp() {
   loadEntries();
+  loadChat();
   buildFields();
   loadSettings();
   renderAll();
@@ -253,11 +277,12 @@ function scheduleSave() {
   clearTimeout(state.saveTimer);
   state.saveTimer = setTimeout(async () => {
     const entry = entryFor(todayKey());
-    entry.items = state.fields.map((field) => field.input.value);
     const wasComplete = filledCount(entry) === ITEM_COUNT;
+    entry.items = state.fields.map((field) => field.input.value);
     await saveEntry(entry);
     updateTodayHeader();
     updateProgress();
+    renderReflection();
     if (!wasComplete && filledCount(entry) === ITEM_COUNT) checkCelebration();
   }, 400);
 }
@@ -310,12 +335,21 @@ function renderMood() {
 
 function renderReflection() {
   const entry = entryFor(todayKey());
-  const hasKey = Boolean(localStorage.getItem(KEY.aiKey));
+  const count = filledCount(entry);
   const card = $('today-reflection');
-  card.hidden = filledCount(entry) !== ITEM_COUNT;
-  $('reflection-text').textContent = entry.reflection || '';
-  $('reflection-button').hidden = !hasKey;
-  $('reflection-button').textContent = entry.reflection ? 'Opnieuw' : 'Schrijf iets terug';
+  const cta = $('today-coach-cta');
+  const showReflection = count >= 3 || Boolean(entry.reflection);
+  card.hidden = !showReflection;
+  cta.hidden = showReflection;
+
+  $('reflection-text').textContent = entry.reflection || (
+    count === ITEM_COUNT
+      ? 'Je lijst van vandaag is compleet. Laat de AI een kort, warm woord terugschrijven.'
+      : `Je hebt al ${count} dingen opgeschreven. Je kunt nu al een korte AI-reflectie vragen of eerst verder schrijven.`
+  );
+  $('reflection-text').classList.toggle('muted', !entry.reflection);
+  $('reflection-button').hidden = false;
+  $('reflection-button').textContent = entry.reflection ? 'Nieuwe reflectie' : 'Schrijf iets terug';
 }
 
 function renderToday() {
@@ -409,6 +443,12 @@ function makeConfetti() {
   }
 }
 
+function recentWeekEntries() {
+  return state.entries
+    .filter((entry) => entry.day >= shiftKey(todayKey(), -7) && filledCount(entry) > 0)
+    .sort((a, b) => a.day.localeCompare(b.day));
+}
+
 function renderInsights() {
   const stats = computeStats();
   $('insight-streak').textContent = stats.streak ? `${stats.streak} ${stats.streak === 1 ? 'dag' : 'dagen'}` : 'Nog geen reeks';
@@ -459,9 +499,15 @@ function renderInsights() {
     milestones.append(cell);
   });
 
-  const hasKey = Boolean(localStorage.getItem(KEY.aiKey));
-  $('weekly-button').hidden = !hasKey;
-  $('weekly-text').textContent = '';
+  const hasRecent = recentWeekEntries().length > 0;
+  $('weekly-button').hidden = false;
+  $('weekly-button').disabled = !hasRecent || state.busyWeekly;
+  if (!$('weekly-text').dataset.generated) {
+    $('weekly-text').textContent = hasRecent
+      ? 'Laat de AI je afgelopen dagen rustig samenvatten en terugkerende thema’s benoemen.'
+      : 'Schrijf eerst minstens één dag op. Daarna kan de AI je week samenvatten.';
+    $('weekly-text').classList.add('muted');
+  }
 }
 
 function topWords() {
@@ -613,13 +659,19 @@ function maybeGate() {
   if (candidate) openRead(candidate, 'gate');
 }
 
-// ---------- AI ----------
+// ---------- AI (ingebouwd + optioneel eigen key) ----------
 
 const AI_PROVIDERS = {
+  builtin: {
+    label: 'Ingebouwde AI',
+    keyLabel: '',
+    help: 'Standaard ingeschakeld. Werkt direct zonder account of eigen API-key.',
+    models: []
+  },
   groq: {
     label: 'Groq',
     keyLabel: 'Groq API-key',
-    help: 'Gratis key via <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. Geen creditcard en geen Google-leeftijdscheck. De key staat alleen in deze browser; je woorden gaan pas naar Groq als je op een knop drukt.',
+    help: 'Gratis key via <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. De key blijft alleen in deze browser.',
     models: [
       { value: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B' },
       { value: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B (snel)' }
@@ -628,26 +680,32 @@ const AI_PROVIDERS = {
   gemini: {
     label: 'Google Gemini',
     keyLabel: 'Gemini API-key',
-    help: 'Gratis key via <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Let op: Google kan om leeftijdsverificatie vragen. De key staat alleen in deze browser; je woorden gaan pas naar Google als je op een knop drukt.',
+    help: 'Key via <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>. De key blijft alleen in deze browser.',
     models: [
       { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-      { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' },
-      { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' }
+      { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' }
     ]
   }
 };
 
+const REFLECTION_SYSTEM = 'Je bent een rustige, warme schrijfcoach. Je schrijft in het Nederlands, in de tweede persoon, zonder therapeutische claims of medische adviezen. Je bent nooit sentimenteel of zweverig en gebruikt geen emoji’s.';
+const WEEKLY_SYSTEM = 'Je bent een rustige, oplettende lezer van iemands dagelijkse lijstjes. Je schrijft in het Nederlands, in de tweede persoon, concreet en nooit zweverig. Geen emoji’s en geen opsommingen met streepjes.';
+const COACH_SYSTEM = 'Je bent Tien-coach: een rustige, warme en nuchtere gesprekspartner bij de dagboek-app Tien. Spreek Nederlands met "je". Houd antwoorden kort en natuurlijk (2 tot 4 zinnen). Help rustig terugblikken of kleine goede dingen vinden. Geen therapeutische claims, geen clichés, geen emoji’s.';
+
 function aiProvider() {
   const stored = localStorage.getItem(KEY.aiProvider);
-  if (stored === 'groq' || stored === 'gemini') return stored;
-  return localStorage.getItem(KEY.aiKey) ? 'gemini' : 'groq';
+  if (stored === 'builtin') return 'builtin';
+  if ((stored === 'groq' || stored === 'gemini') && localStorage.getItem(KEY.aiKey)) return stored;
+  return 'builtin';
 }
 
 function aiConfig() {
   const provider = aiProvider();
   const models = AI_PROVIDERS[provider].models;
   const storedModel = localStorage.getItem(KEY.aiModel);
-  const model = models.some((item) => item.value === storedModel) ? storedModel : models[0].value;
+  const model = models.length
+    ? (models.some((item) => item.value === storedModel) ? storedModel : models[0].value)
+    : '';
   return {
     provider,
     key: localStorage.getItem(KEY.aiKey) || '',
@@ -656,26 +714,63 @@ function aiConfig() {
 }
 
 function renderAISettings() {
-  const provider = aiProvider();
-  const config = AI_PROVIDERS[provider];
-  $('ai-provider').value = provider;
-  $('ai-key-label').textContent = config.keyLabel;
-  $('ai-help').innerHTML = config.help;
-  $('ai-help').classList.add('fine');
-  $('ai-key').placeholder = `Plak hier je gratis ${config.label}-key`;
+  const stored = localStorage.getItem(KEY.aiProvider);
+  const selected = stored === 'groq' || stored === 'gemini' ? stored : 'builtin';
+  const config = AI_PROVIDERS[selected];
 
-  const select = $('ai-model');
-  select.innerHTML = '';
-  config.models.forEach((item) => {
-    const option = document.createElement('option');
-    option.value = item.value;
-    option.textContent = item.label;
-    select.append(option);
-  });
-  select.value = aiConfig().model;
+  $('ai-provider').value = selected;
+  $('ai-custom-fields').hidden = selected === 'builtin';
+  $('ai-help').innerHTML = config.help;
+
+  if (selected !== 'builtin') {
+    $('ai-key-label').textContent = config.keyLabel;
+    $('ai-key').placeholder = `Plak hier je ${config.label}-key`;
+    const select = $('ai-model');
+    select.innerHTML = '';
+    config.models.forEach((item) => {
+      const option = document.createElement('option');
+      option.value = item.value;
+      option.textContent = item.label;
+      select.append(option);
+    });
+    select.value = aiConfig().model || config.models[0].value;
+  }
+
+  const activeProvider = aiProvider();
+  $('ai-mode-badge').textContent = activeProvider === 'builtin'
+    ? 'Direct actief'
+    : `Eigen ${AI_PROVIDERS[activeProvider].label}`;
+  $('ai-summary').textContent = activeProvider === 'builtin'
+    ? 'Je hoeft niets in te stellen: de AI-coach, dagelijkse reflectie en weekoverzicht werken direct zonder API-key.'
+    : `Je gebruikt nu je eigen ${AI_PROVIDERS[activeProvider].label}-key uit deze browser.`;
 }
 
-async function callGroq(config, system, prompt, maxTokens) {
+async function callBuiltinAI(payload) {
+  let response;
+  try {
+    response = await fetch(BUILTIN_AI_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch {
+    throw new Error('Geen verbinding met de AI. Controleer je internet en probeer opnieuw.');
+  }
+
+  const json = await response.json().catch(() => ({}));
+  if (response.status === 429) {
+    throw new Error(json.error || 'De AI heeft het even druk. Probeer het over een minuutje opnieuw.');
+  }
+  if (!response.ok) {
+    throw new Error(json.error || `Er ging iets mis (${response.status}).`);
+  }
+
+  const text = String(json.text || '').trim();
+  if (!text) throw new Error('Er kwam geen antwoord terug.');
+  return text;
+}
+
+async function callGroq(config, system, messages, maxTokens) {
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -684,19 +779,15 @@ async function callGroq(config, system, prompt, maxTokens) {
     },
     body: JSON.stringify({
       model: config.model,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: prompt }
-      ],
+      messages: [{ role: 'system', content: system }, ...messages],
       temperature: 0.85,
       top_p: 0.95,
       max_tokens: maxTokens
     })
   });
 
-  if (response.status === 429) throw new Error('De gratis limiet van Groq is even bereikt. Probeer het later opnieuw.');
+  if (response.status === 429) throw new Error('De limiet van Groq is even bereikt. Probeer het later opnieuw.');
   if (response.status === 401 || response.status === 403) throw new Error('De Groq API-key werkt niet. Controleer hem in Instellingen.');
-  if (response.status === 400 || response.status === 404) throw new Error('Dit model is niet beschikbaar. Kies een ander model in Instellingen.');
   if (!response.ok) throw new Error(`Er ging iets mis (${response.status}).`);
 
   const json = await response.json();
@@ -705,22 +796,27 @@ async function callGroq(config, system, prompt, maxTokens) {
   return text;
 }
 
-async function callGemini(config, system, prompt, maxTokens) {
+async function callGemini(config, system, messages, maxTokens) {
   const generation = { temperature: 0.85, topP: 0.95, maxOutputTokens: maxTokens };
   if (config.model.includes('2.5')) generation.thinkingConfig = { thinkingBudget: 0 };
+
+  const contents = messages.map((msg) => ({
+    role: msg.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: msg.content }]
+  }));
 
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      contents,
       generationConfig: generation
     })
   });
 
-  if (response.status === 429) throw new Error('De gratis limiet is even bereikt. Probeer het later opnieuw.');
-  if (response.status === 400 || response.status === 403) throw new Error('De API-key werkt niet. Controleer hem in Instellingen.');
+  if (response.status === 429) throw new Error('De Gemini-limiet is even bereikt. Probeer het later opnieuw.');
+  if (response.status === 400 || response.status === 403) throw new Error('De Gemini API-key werkt niet. Controleer hem in Instellingen.');
   if (!response.ok) throw new Error(`Er ging iets mis (${response.status}).`);
 
   const json = await response.json();
@@ -732,66 +828,196 @@ async function callGemini(config, system, prompt, maxTokens) {
   return text;
 }
 
-async function generateAI(system, prompt, maxTokens) {
+async function requestReflection(entry) {
   const config = aiConfig();
-  if (!config.key) throw new Error('Er is nog geen API-key ingesteld.');
+  const cleanItems = entry.items.map((item) => item.trim()).filter(Boolean);
+  const moodLabel = entry.mood ? MOOD_LABEL[entry.mood - 1] : '';
+
+  if (config.provider === 'builtin') {
+    return callBuiltinAI({ mode: 'reflection', items: cleanItems, moodLabel });
+  }
+
+  const numbered = cleanItems.map((item, idx) => `${idx + 1}. ${item}`).join('\n');
+  const moodLine = moodLabel ? `\n\nMijn stemming vandaag: ${moodLabel}.` : '';
+  const prompt = `Hier zijn dingen die ik vandaag opschreef:\n\n${numbered}${moodLine}\n\nSchrijf een warme reflectie van 60 tot 90 woorden in het Nederlands. Spreek me aan met "je". Noem één of twee concrete dingen, som niet alles op. Geen clichés, geen advies, geen vragen.`;
+  const messages = [{ role: 'user', content: prompt }];
   return config.provider === 'gemini'
-    ? callGemini(config, system, prompt, maxTokens)
-    : callGroq(config, system, prompt, maxTokens);
+    ? callGemini(config, REFLECTION_SYSTEM, messages, 350)
+    : callGroq(config, REFLECTION_SYSTEM, messages, 350);
 }
 
-const REFLECTION_SYSTEM = 'Je bent een rustige, warme schrijfcoach. Je schrijft in het Nederlands, in de tweede persoon, zonder therapeutische claims of medische adviezen. Je bent nooit sentimenteel of zweverig en gebruikt geen emoji’s.';
-const WEEKLY_SYSTEM = 'Je bent een rustige, oplettende lezer van iemands dagelijkse lijstjes. Je schrijft in het Nederlands, in de tweede persoon, concreet en nooit zweverig. Geen emoji’s en geen opsommingen met streepjes.';
+async function requestWeekly(recent) {
+  const config = aiConfig();
+  const daysPayload = recent.map((entry) => ({
+    day: longDate(entry.day),
+    moodLabel: entry.mood ? MOOD_LABEL[entry.mood - 1] : '',
+    items: entry.items.map((item) => item.trim()).filter(Boolean)
+  }));
+
+  if (config.provider === 'builtin') {
+    return callBuiltinAI({ mode: 'weekly', days: daysPayload });
+  }
+
+  const daysText = daysPayload.map((day) => {
+    const header = day.moodLabel ? `${day.day} (stemming: ${day.moodLabel})` : day.day;
+    return `${header}\n${day.items.map((item) => `• ${item}`).join('\n')}`;
+  }).join('\n\n');
+
+  const prompt = `Dit schreef ik de afgelopen dagen op:\n\n${daysText}\n\nGeef een weekoverzicht van 120 tot 160 woorden in het Nederlands. Benoem welke thema's terugkwamen, wat opviel, en geef één kleine suggestie voor volgende week. Geen opsomming per dag, geen streepjeslijst, geen vragen.`;
+  const messages = [{ role: 'user', content: prompt }];
+  return config.provider === 'gemini'
+    ? callGemini(config, WEEKLY_SYSTEM, messages, 500)
+    : callGroq(config, WEEKLY_SYSTEM, messages, 500);
+}
+
+function buildCoachContext() {
+  if (!coachContextEnabled()) return null;
+  const entry = entryFor(todayKey());
+  const stats = computeStats();
+  return {
+    todayItems: entry.items.map((item) => item.trim()).filter(Boolean),
+    todayMood: entry.mood ? MOOD_LABEL[entry.mood - 1] : '',
+    streak: stats.streak
+  };
+}
+
+async function requestCoachReply(messages) {
+  const config = aiConfig();
+  const context = buildCoachContext();
+
+  if (config.provider === 'builtin') {
+    return callBuiltinAI({ mode: 'chat', messages, context });
+  }
+
+  let system = COACH_SYSTEM;
+  if (context) {
+    const lines = [];
+    if (context.todayMood) lines.push(`Stemming vandaag: ${context.todayMood}.`);
+    if (context.streak > 0) lines.push(`Reeks: ${context.streak} dagen.`);
+    if (context.todayItems.length) {
+      lines.push(`Vandaag opgeschreven:\n${context.todayItems.map((item, i) => `${i + 1}. ${item}`).join('\n')}`);
+    }
+    if (lines.length) system += `\n\nContext van vandaag:\n${lines.join('\n')}`;
+  }
+
+  const mapped = messages.slice(-16).map((msg) => ({ role: msg.role, content: msg.text }));
+  return config.provider === 'gemini'
+    ? callGemini(config, system, mapped, 420)
+    : callGroq(config, system, mapped, 420);
+}
 
 async function generateReflection() {
   if (state.busyReflection) return;
+  const entry = entryFor(todayKey());
+  if (filledCount(entry) === 0) return;
+
   state.busyReflection = true;
   $('reflection-busy').hidden = false;
   $('reflection-error').hidden = true;
+  $('reflection-button').disabled = true;
 
   try {
-    const entry = entryFor(todayKey());
-    const items = entry.items.filter((item) => item.trim()).map((item, index) => `${index + 1}. ${item}`).join('\n');
-    const mood = entry.mood ? `Mijn stemming vandaag: ${MOOD_LABEL[entry.mood - 1]}.` : '';
-    const text = await generateAI(REFLECTION_SYSTEM, `Hier zijn tien dingen die ik vandaag opschreef:\n\n${items}\n\n${mood}\n\nSchrijf een warme reflectie van 60 tot 90 woorden in het Nederlands. Spreek me aan met "je". Noem één of twee concrete dingen, som niet alles op. Geen clichés, geen advies, geen vragen.`, 400);
+    const text = await requestReflection(entry);
     entry.reflection = text;
     await saveEntry(entry);
     $('reflection-text').textContent = text;
-    $('reflection-button').textContent = 'Opnieuw';
+    $('reflection-text').classList.remove('muted');
+    $('reflection-button').textContent = 'Nieuwe reflectie';
   } catch (error) {
     $('reflection-error').textContent = error.message;
     $('reflection-error').hidden = false;
   } finally {
     state.busyReflection = false;
     $('reflection-busy').hidden = true;
+    $('reflection-button').disabled = false;
   }
 }
 
 async function generateWeekly() {
   if (state.busyWeekly) return;
+  const recent = recentWeekEntries();
+  if (!recent.length) return;
+
   state.busyWeekly = true;
   $('weekly-busy').hidden = false;
   $('weekly-error').hidden = true;
+  $('weekly-button').disabled = true;
 
   try {
-    const recent = state.entries
-      .filter((entry) => entry.day >= shiftKey(todayKey(), -7) && filledCount(entry) > 0)
-      .sort((a, b) => a.day.localeCompare(b.day));
-    const days = recent.map((entry) => {
-      const items = entry.items.filter((item) => item.trim()).map((item) => `• ${item}`).join('\n');
-      const mood = entry.mood ? ` (stemming: ${MOOD_LABEL[entry.mood - 1]})` : '';
-      return `${longDate(entry.day)}${mood}\n${items}`;
-    }).join('\n\n');
-
-    const text = await generateAI(WEEKLY_SYSTEM, `Dit schreef ik de afgelopen dagen op:\n\n${days}\n\nGeef een weekoverzicht van 120 tot 160 woorden in het Nederlands. Benoem welke thema's terugkwamen, wat opviel, en geef één kleine suggestie voor volgende week. Geen opsomming per dag, geen streepjeslijst, geen vragen.`, 600);
+    const text = await requestWeekly(recent);
     $('weekly-text').textContent = text;
+    $('weekly-text').dataset.generated = '1';
     $('weekly-text').classList.remove('muted');
+    $('weekly-button').textContent = 'Nieuw weekoverzicht';
   } catch (error) {
     $('weekly-error').textContent = error.message;
     $('weekly-error').hidden = false;
   } finally {
     state.busyWeekly = false;
     $('weekly-busy').hidden = true;
+    $('weekly-button').disabled = false;
+  }
+}
+
+// ---------- AI-coach chat ----------
+
+function renderCoach() {
+  $('coach-context').checked = coachContextEnabled();
+  const list = $('coach-messages');
+  list.innerHTML = '';
+
+  if (state.chat.length === 0) {
+    const welcome = document.createElement('div');
+    welcome.className = 'msg assistant welcome';
+    const count = filledCount(entryFor(todayKey()));
+    welcome.textContent = count > 0
+      ? `Hoi! Ik zie dat je vandaag al ${count} ${count === 1 ? 'ding hebt' : 'dingen hebt'} opgeschreven. Waar wil je het even over hebben?`
+      : 'Hoi! Vertel gerust hoe je dag ging. Als je moeite hebt om kleine goede dingen te vinden, help ik je rustig op weg.';
+    list.append(welcome);
+  } else {
+    state.chat.forEach((msg) => {
+      const bubble = document.createElement('div');
+      bubble.className = `msg ${msg.role}`;
+      bubble.textContent = msg.text;
+      list.append(bubble);
+    });
+  }
+
+  $('coach-starters').hidden = state.chat.length > 0;
+  $('coach-reset').hidden = state.chat.length === 0;
+  list.scrollTop = list.scrollHeight;
+}
+
+async function sendCoachMessage(rawText) {
+  const text = String(rawText ?? '').trim();
+  if (!text || state.busyCoach) return;
+
+  state.chat.push({ role: 'user', text });
+  persistChat();
+  renderCoach();
+
+  $('coach-input').value = '';
+  $('coach-error').hidden = true;
+  state.busyCoach = true;
+  $('coach-busy').hidden = false;
+  $('coach-send').disabled = true;
+
+  try {
+    const reply = await requestCoachReply(state.chat);
+    state.chat.push({ role: 'assistant', text: reply });
+    persistChat();
+    renderCoach();
+  } catch (error) {
+    state.chat.pop();
+    persistChat();
+    renderCoach();
+    $('coach-input').value = text;
+    $('coach-error').textContent = error.message;
+    $('coach-error').hidden = false;
+  } finally {
+    state.busyCoach = false;
+    $('coach-busy').hidden = true;
+    $('coach-send').disabled = false;
   }
 }
 
@@ -803,7 +1029,7 @@ function loadSettings() {
   $('gate-end').value = gateEnd();
   renderAISettings();
   $('ai-key').value = localStorage.getItem(KEY.aiKey) || '';
-  $('data-count').textContent = `${state.entries.filter(hasContent).length} dagen opgeslagen · ${computeStats().completed} volle dagen`;
+  $('data-count').textContent = `${state.entries.filter(hasContent).length} dagen opgeslagen · ${computeStats().completed} volle dagen · ${state.chat.length} chatberichten`;
 }
 
 function exportText() {
@@ -833,12 +1059,13 @@ function downloadText() {
 
 function switchTab(tab) {
   state.tab = tab;
-  ['today', 'insights', 'archive', 'settings'].forEach((name) => {
+  ['today', 'coach', 'insights', 'archive', 'settings'].forEach((name) => {
     $(`view-${name}`).hidden = name !== tab;
   });
   document.querySelectorAll('.tabbar button').forEach((button) => {
     button.classList.toggle('active', button.dataset.tab === tab);
   });
+  if (tab === 'coach') renderCoach();
   if (tab === 'insights') renderInsights();
   if (tab === 'archive') renderArchive();
   if (tab === 'settings') loadSettings();
@@ -848,6 +1075,7 @@ function switchTab(tab) {
 
 function renderAll() {
   renderToday();
+  renderCoach();
   renderArchive();
   renderInsights();
   loadSettings();
@@ -857,6 +1085,38 @@ function renderAll() {
 
 document.querySelectorAll('.tabbar button').forEach((button) => {
   button.addEventListener('click', () => switchTab(button.dataset.tab));
+});
+
+$('today-open-coach').addEventListener('click', () => switchTab('coach'));
+$('today-cta-coach-btn').addEventListener('click', () => switchTab('coach'));
+
+$('coach-context').addEventListener('change', (event) => {
+  localStorage.setItem(KEY.coachContext, String(event.target.checked));
+});
+
+$('coach-reset').addEventListener('click', () => {
+  if (!state.chat.length) return;
+  state.chat = [];
+  persistChat();
+  $('coach-error').hidden = true;
+  renderCoach();
+  toast('Nieuw gesprek gestart.');
+});
+
+document.querySelectorAll('.coach-chip').forEach((chip) => {
+  chip.addEventListener('click', () => sendCoachMessage(chip.dataset.prompt));
+});
+
+$('coach-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  sendCoachMessage($('coach-input').value);
+});
+
+$('coach-input').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    sendCoachMessage($('coach-input').value);
+  }
 });
 
 $('gate-enabled').addEventListener('change', (event) => {
@@ -874,13 +1134,10 @@ $('ai-provider').addEventListener('change', (event) => {
   localStorage.setItem(KEY.aiProvider, event.target.value);
   localStorage.removeItem(KEY.aiModel);
   renderAISettings();
-  renderReflection();
-  renderInsights();
 });
 $('ai-key').addEventListener('change', (event) => {
   localStorage.setItem(KEY.aiKey, event.target.value.trim());
-  renderReflection();
-  renderInsights();
+  renderAISettings();
 });
 $('ai-model').addEventListener('change', (event) => {
   localStorage.setItem(KEY.aiModel, event.target.value);
@@ -888,9 +1145,9 @@ $('ai-model').addEventListener('change', (event) => {
 
 $('export-button').addEventListener('click', downloadText);
 $('delete-button').addEventListener('click', async () => {
-  if (!confirm('Weet je het zeker? Alle lijsten worden verwijderd.')) return;
+  if (!confirm('Weet je het zeker? Alle lijsten en je chatgeschiedenis worden verwijderd.')) return;
   try {
-    await deleteAllEntries();
+    await deleteAllData();
   } catch (error) {
     toast('Wissen mislukt: ' + error.message);
     return;
@@ -900,8 +1157,9 @@ $('delete-button').addEventListener('click', async () => {
   Object.keys(localStorage)
     .filter((key) => key.startsWith(KEY.gateDone))
     .forEach((key) => localStorage.removeItem(key));
+  delete $('weekly-text').dataset.generated;
   renderAll();
-  toast('Alle lijsten zijn verwijderd.');
+  toast('Alle lijsten en chatberichten zijn verwijderd.');
 });
 
 $('reflection-button').addEventListener('click', generateReflection);
@@ -928,7 +1186,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=7').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=8').catch(() => {}));
 }
 
 initApp();
