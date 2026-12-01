@@ -2,7 +2,7 @@ name: Build Tien IPA
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, widget ]
   workflow_dispatch:
 
 permissions:
@@ -51,6 +51,6 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Tien-ipa
+          name: Tien-widget-ipa
           path: Tien.ipa
           retention-days: 90

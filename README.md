@@ -24,6 +24,8 @@ iPhone installeren — zonder Mac en zonder betaald Apple-account.
   30, 50, 100, 200 en 365 dagen.
 - **Inzicht** — weekoverzicht, stemminggrafiek, terugkerende woorden en
   mijlpalen.
+- **Widget** — kleine widget met je reeks en je voortgang van vandaag (op de
+  `widget`-tak; pas samen met de rest als hij op jouw toestel werkt).
 - **Slimme reflectie (optioneel)** — met een gratis Gemini-key schrijft Tien een
   korte, warme reactie op je lijst of op je week. Zonder key werkt alles gewoon.
 - **Herinneringen** — lokale meldingen in de ochtend en avond.
@@ -351,7 +353,29 @@ Tien/
 └── tools/make-icon.ps1
 ```
 
-## 14. Privacy
+## 14. Widget
+
+Deze tak voegt een WidgetKit-widget toe (klein en middelgroot). De app schrijft
+een snapshot met je reeks en je voortgang naar een gedeelde opslag
+(`group.nl.tien.app`). De widget leest alleen daaruit en start geen netwerk.
+
+Zo werkt het:
+
+1. Installeer de IPA van de `widget`-tak met Sideloadly.
+2. Open Tien één keer (widgets verschijnen pas na het openen van de app).
+3. Houd op je beginscherm lang ergens een lege plek aan → **Bewerken** →
+   **Widget toevoegen** → **Tien** → kies klein of middelgroot.
+4. Tik op de widget om Tien te openen.
+
+> Let op: een widget is een tweede app-onderdeel met een eigen App ID en de
+> gedeelde opslag heeft een App Group-recht. Bij gratis signing kan Sideloadly
+> dat recht soms niet meenemen. Lukt de installatie niet, of blijft de widget
+> "Open Tien" tonen, gebruik dan de gewone `main`-IPA. Je lijstjes blijven
+> bewaard zolang je dezelfde bundle-id gebruikt.
+
+---
+
+## 15. Privacy
 
 De app schrijft alleen naar `Application Support/Tien/entries.json` op je eigen
 iPhone. Er is geen netwerkverbinding, geen account en geen analytics. Als je de

@@ -17,6 +17,7 @@ final class EntryStore: ObservableObject {
     private let fileURL: URL
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
+    private let sharedDefaults = UserDefaults(suiteName: "group.nl.tien.app")
 
     init() {
         let fileManager = FileManager.default
@@ -308,6 +309,7 @@ final class EntryStore: ObservableObject {
     // MARK: - Persistence
 
     private func load() {
+        defer { publishWidgetSnapshot() }
         guard let data = try? Data(contentsOf: fileURL) else { return }
         guard let file = try? decoder.decode(StoreFile.self, from: data) else { return }
         entries = file.entries.sorted { $0.date < $1.date }
@@ -325,5 +327,20 @@ final class EntryStore: ObservableObject {
         )
         guard let data = try? encoder.encode(file) else { return }
         try? data.write(to: fileURL, options: .atomic)
+        publishWidgetSnapshot()
+    }
+
+    /// Kleine snapshot voor de widget. Zonder App Group (bijvoorbeeld bij een
+    /// signing-profiel dat die rechten niet meeneemt) blijft dit een no-op en
+    /// toont de widget "Open Tien".
+    private func publishWidgetSnapshot() {
+        let snapshot = stats()
+        let payload: [String: Any] = [
+            "streak": snapshot.currentStreak,
+            "filled": todayFilledCount,
+            "complete": todayIsComplete,
+            "day": Calendar.current.startOfDay(for: Date())
+        ]
+        sharedDefaults?.set(payload, forKey: "widget.snapshot")
     }
 }

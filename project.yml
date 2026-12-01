@@ -23,6 +23,11 @@ targets:
     platform: iOS
     sources:
       - path: Tien
+    entitlements:
+      path: Tien/Tien.entitlements
+    dependencies:
+      - target: TienWidget
+        embed: true
     info:
       path: Support/Info.plist
       properties:
@@ -57,6 +62,20 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+
+  TienWidget:
+    type: app_extension
+    platform: iOS
+    sources:
+      - path: TienWidget
+    entitlements:
+      path: TienWidget/TienWidget.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tien.app.TienWidget
+        PRODUCT_NAME: TienWidget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
 
 schemes:
   Tien:
