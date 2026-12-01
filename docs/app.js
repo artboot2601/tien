@@ -6,6 +6,7 @@ const KEY = {
   gateEnabled: 'tien.gateEnabled',
   gateStart: 'tien.gateStart',
   gateEnd: 'tien.gateEnd',
+  aiProvider: 'tien.aiProvider',
   aiKey: 'tien.aiKey',
   aiModel: 'tien.aiModel',
   celebrated: 'tien.celebrated',
@@ -649,17 +650,97 @@ function maybeGate() {
 
 // ---------- AI ----------
 
+const AI_PROVIDERS = {
+  groq: {
+    label: 'Groq',
+    keyLabel: 'Groq API-key',
+    help: 'Gratis key via <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. Geen creditcard en geen Google-leeftijdscheck. De key staat alleen in deze browser; je woorden gaan pas naar Groq als je op een knop drukt.',
+    models: [
+      { value: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B' },
+      { value: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B (snel)' }
+    ]
+  },
+  gemini: {
+    label: 'Google Gemini',
+    keyLabel: 'Gemini API-key',
+    help: 'Gratis key via <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Let op: Google kan om leeftijdsverificatie vragen. De key staat alleen in deze browser; je woorden gaan pas naar Google als je op een knop drukt.',
+    models: [
+      { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+      { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' },
+      { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' }
+    ]
+  }
+};
+
+function aiProvider() {
+  const stored = localStorage.getItem(KEY.aiProvider);
+  if (stored === 'groq' || stored === 'gemini') return stored;
+  return localStorage.getItem(KEY.aiKey) ? 'gemini' : 'groq';
+}
+
 function aiConfig() {
+  const provider = aiProvider();
+  const models = AI_PROVIDERS[provider].models;
+  const storedModel = localStorage.getItem(KEY.aiModel);
+  const model = models.some((item) => item.value === storedModel) ? storedModel : models[0].value;
   return {
+    provider,
     key: localStorage.getItem(KEY.aiKey) || '',
-    model: localStorage.getItem(KEY.aiModel) || 'gemini-2.5-flash'
+    model
   };
 }
 
-async function gemini(system, prompt, maxTokens) {
-  const config = aiConfig();
-  if (!config.key) throw new Error('Er is nog geen API-key ingesteld.');
+function renderAISettings() {
+  const provider = aiProvider();
+  const config = AI_PROVIDERS[provider];
+  $('ai-provider').value = provider;
+  $('ai-key-label').textContent = config.keyLabel;
+  $('ai-help').innerHTML = config.help;
+  $('ai-help').classList.add('fine');
+  $('ai-key').placeholder = `Plak hier je gratis ${config.label}-key`;
 
+  const select = $('ai-model');
+  select.innerHTML = '';
+  config.models.forEach((item) => {
+    const option = document.createElement('option');
+    option.value = item.value;
+    option.textContent = item.label;
+    select.append(option);
+  });
+  select.value = aiConfig().model;
+}
+
+async function callGroq(config, system, prompt, maxTokens) {
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.key}`
+    },
+    body: JSON.stringify({
+      model: config.model,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: prompt }
+      ],
+      temperature: 0.85,
+      top_p: 0.95,
+      max_tokens: maxTokens
+    })
+  });
+
+  if (response.status === 429) throw new Error('De gratis limiet van Groq is even bereikt. Probeer het later opnieuw.');
+  if (response.status === 401 || response.status === 403) throw new Error('De Groq API-key werkt niet. Controleer hem in Instellingen.');
+  if (response.status === 400 || response.status === 404) throw new Error('Dit model is niet beschikbaar. Kies een ander model in Instellingen.');
+  if (!response.ok) throw new Error(`Er ging iets mis (${response.status}).`);
+
+  const json = await response.json();
+  const text = (json.choices?.[0]?.message?.content || '').trim();
+  if (!text) throw new Error('Er kwam geen antwoord terug.');
+  return text;
+}
+
+async function callGemini(config, system, prompt, maxTokens) {
   const generation = { temperature: 0.85, topP: 0.95, maxOutputTokens: maxTokens };
   if (config.model.includes('2.5')) generation.thinkingConfig = { thinkingBudget: 0 };
 
@@ -686,6 +767,14 @@ async function gemini(system, prompt, maxTokens) {
   return text;
 }
 
+async function generateAI(system, prompt, maxTokens) {
+  const config = aiConfig();
+  if (!config.key) throw new Error('Er is nog geen API-key ingesteld.');
+  return config.provider === 'gemini'
+    ? callGemini(config, system, prompt, maxTokens)
+    : callGroq(config, system, prompt, maxTokens);
+}
+
 const REFLECTION_SYSTEM = 'Je bent een rustige, warme schrijfcoach. Je schrijft in het Nederlands, in de tweede persoon, zonder therapeutische claims of medische adviezen. Je bent nooit sentimenteel of zweverig en gebruikt geen emoji’s.';
 const WEEKLY_SYSTEM = 'Je bent een rustige, oplettende lezer van iemands dagelijkse lijstjes. Je schrijft in het Nederlands, in de tweede persoon, concreet en nooit zweverig. Geen emoji’s en geen opsommingen met streepjes.';
 
@@ -699,7 +788,7 @@ async function generateReflection() {
     const entry = entryFor(todayKey());
     const items = entry.items.filter((item) => item.trim()).map((item, index) => `${index + 1}. ${item}`).join('\n');
     const mood = entry.mood ? `Mijn stemming vandaag: ${MOOD_LABEL[entry.mood - 1]}.` : '';
-    const text = await gemini(REFLECTION_SYSTEM, `Hier zijn tien dingen die ik vandaag opschreef:\n\n${items}\n\n${mood}\n\nSchrijf een warme reflectie van 60 tot 90 woorden in het Nederlands. Spreek me aan met "je". Noem één of twee concrete dingen, som niet alles op. Geen clichés, geen advies, geen vragen.`, 400);
+    const text = await generateAI(REFLECTION_SYSTEM, `Hier zijn tien dingen die ik vandaag opschreef:\n\n${items}\n\n${mood}\n\nSchrijf een warme reflectie van 60 tot 90 woorden in het Nederlands. Spreek me aan met "je". Noem één of twee concrete dingen, som niet alles op. Geen clichés, geen advies, geen vragen.`, 400);
     entry.reflection = text;
     await saveEntry(entry);
     $('reflection-text').textContent = text;
@@ -729,7 +818,7 @@ async function generateWeekly() {
       return `${longDate(entry.day)}${mood}\n${items}`;
     }).join('\n\n');
 
-    const text = await gemini(WEEKLY_SYSTEM, `Dit schreef ik de afgelopen dagen op:\n\n${days}\n\nGeef een weekoverzicht van 120 tot 160 woorden in het Nederlands. Benoem welke thema's terugkwamen, wat opviel, en geef één kleine suggestie voor volgende week. Geen opsomming per dag, geen streepjeslijst, geen vragen.`, 600);
+    const text = await generateAI(WEEKLY_SYSTEM, `Dit schreef ik de afgelopen dagen op:\n\n${days}\n\nGeef een weekoverzicht van 120 tot 160 woorden in het Nederlands. Benoem welke thema's terugkwamen, wat opviel, en geef één kleine suggestie voor volgende week. Geen opsomming per dag, geen streepjeslijst, geen vragen.`, 600);
     $('weekly-text').textContent = text;
     $('weekly-text').classList.remove('muted');
   } catch (error) {
@@ -747,8 +836,8 @@ function loadSettings() {
   $('gate-enabled').checked = gateEnabled();
   $('gate-start').value = gateStart();
   $('gate-end').value = gateEnd();
+  renderAISettings();
   $('ai-key').value = localStorage.getItem(KEY.aiKey) || '';
-  $('ai-model').value = localStorage.getItem(KEY.aiModel) || 'gemini-2.5-flash';
   $('config-url').value = localStorage.getItem(KEY.url) || '';
   $('config-key').value = localStorage.getItem(KEY.anon) || '';
   $('data-count').textContent = `${state.entries.length} dagen opgeslagen · ${computeStats().completed} volle dagen`;
@@ -857,6 +946,13 @@ $('gate-end').addEventListener('change', (event) => {
 });
 $('gate-preview').addEventListener('click', () => openRead(sampleEntry(), 'preview'));
 
+$('ai-provider').addEventListener('change', (event) => {
+  localStorage.setItem(KEY.aiProvider, event.target.value);
+  localStorage.removeItem(KEY.aiModel);
+  renderAISettings();
+  renderReflection();
+  renderInsights();
+});
 $('ai-key').addEventListener('change', (event) => {
   localStorage.setItem(KEY.aiKey, event.target.value.trim());
   renderReflection();

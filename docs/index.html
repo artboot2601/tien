@@ -117,13 +117,13 @@
 
       <div class="card">
         <strong class="sparkle">✦ Slimme reflectie (optioneel)</strong>
-        <label>Gemini API-key<input id="ai-key" type="password" placeholder="Plak hier je gratis key" autocomplete="off" spellcheck="false"></label>
-        <label>Model<select id="ai-model">
-          <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-          <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite</option>
-          <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+        <label>AI-provider<select id="ai-provider">
+          <option value="groq">Groq (gratis)</option>
+          <option value="gemini">Google Gemini</option>
         </select></label>
-        <p class="fine">De key staat in deze browser. Alleen als je op een knop drukt, gaan je woorden naar Google. Haal een gratis key op bij <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p>
+        <label><span id="ai-key-label">Groq API-key</span><input id="ai-key" type="password" placeholder="Plak hier je gratis key" autocomplete="off" spellcheck="false"></label>
+        <label>Model<select id="ai-model"></select></label>
+        <p id="ai-help" class="fine"></p>
       </div>
 
       <div class="card">

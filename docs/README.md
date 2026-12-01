@@ -10,7 +10,7 @@ Live: <https://artboot2601.github.io/tien/>
 - Ochtendpoort: tussen 06:00 en 12:00 opent de app met de lijst van gisteren, kaart voor kaart. Instelbaar in Instellingen.
 - Streak, confetti, mijlpalen (3/7/14/30/50/100/200/365 dagen).
 - Stemming 1–5 met grafiek, weekoverzicht en terugkerende woorden.
-- Optionele gratis Gemini-reflectie per dag en weekoverzicht per week.
+- Optionele gratis AI-reflectie per dag en weekoverzicht per week, via Groq of Google Gemini.
 - Archief, teruglezen en tekstexport.
 - Installeerbaar vanaf het beginscherm via “Toevoegen aan beginscherm”.
 
@@ -28,9 +28,21 @@ Een browser kan apps op iOS niet écht blokkeren en heeft geen beginscherm-widge
 
 De anon key is geen geheim: Supabase gebruikt hem voor elke client. De beveiliging zit in Row Level Security; elk account ziet alleen eigen rijen.
 
-## Gemini (optioneel)
+Supabase vraagt geen leeftijdsverificatie; je logt in met GitHub, Google, Apple of email. Een andere gratis database (Firebase, Neon, Turso, MongoDB Atlas) kan ook, maar elke gedeelde database vereist een account. Zonder account is er geen sync tussen toestellen; dan blijft alleen opslag in de browser over.
 
-Haal een gratis key op bij <https://aistudio.google.com/app/apikey> en plak hem in **Instellingen → Slimme reflectie**. De key staat in je browser (localStorage). Pas als jij op een knop drukt, gaan je eigen woorden naar Google. Zonder key werkt de app gewoon door.
+## AI (optioneel)
+
+Standaard staat **Groq** klaar. Dat is gratis, vraagt geen creditcard en geen Google-leeftijdscheck.
+
+1. Open <https://console.groq.com/keys>.
+2. Maak een gratis account aan en klik op **Create API Key**.
+3. Kopieer de key (begint met `gsk_`).
+4. Open Tien → **Instellingen → Slimme reflectie**.
+5. Kies **Groq**, plak de key en kies een model. **Llama 3.3 70B** geeft de mooiste teksten; **Llama 3.1 8B** is sneller.
+
+De key staat alleen in je browser (localStorage). Pas als jij op een knop drukt, gaan je eigen woorden naar Groq. Zonder key werkt de app gewoon door.
+
+Google Gemini kan ook, maar Google kan daarbij om leeftijdsverificatie vragen. Kies in dat geval in de app voor **Google Gemini** en gebruik een key van <https://aistudio.google.com/app/apikey>.
 
 ## Gegevens en updates
 
