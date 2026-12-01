@@ -45,7 +45,11 @@ struct RootView: View {
         }
         .onAppear {
             if hasOnboarded {
-                evaluateGate()
+                if store.gateEntry(settings: settings) != nil {
+                    evaluateGate()
+                } else {
+                    maybeCelebrate()
+                }
             } else {
                 showWelcome = true
             }
