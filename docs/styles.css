@@ -246,7 +246,9 @@ main { max-width: 860px; margin: 0 auto; padding: 10px 16px 110px; }
 .advanced-ai[open] summary::before { content: "▾ "; }
 .advanced-ai-body { margin-top: 12px; }
 
-.streak-card { display: flex; gap: 16px; align-items: center; }
+.streak-card { display: flex; gap: 14px; align-items: center; }
+.streak-info { flex: 1; min-width: 0; }
+.streak-info p { margin: 2px 0 0; font-size: 13px; }
 .flame { font-size: 34px; }
 .flame.big { font-size: 54px; }
 .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 14px; }

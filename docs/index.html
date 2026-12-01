@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Tien">
   <title>Tien — 10 kleine dingen</title>
-  <link rel="manifest" href="manifest.webmanifest?v=9">
+  <link rel="manifest" href="manifest.webmanifest?v=10">
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 
@@ -110,7 +110,8 @@
       <div class="page-head"><p class="kicker">Jouw patronen</p><h1>Inzicht</h1></div>
       <div class="card streak-card">
         <div class="flame">🔥</div>
-        <div><strong id="insight-streak">Nog geen reeks</strong><p id="insight-streak-note" class="muted"></p></div>
+        <div class="streak-info"><strong id="insight-streak">Nog geen reeks</strong><p id="insight-streak-note" class="muted"></p></div>
+        <button id="insight-sync-widget" class="pill-button" type="button">Widget</button>
       </div>
       <div class="card"><strong>Deze week</strong><div id="week-strip" class="week-strip"></div></div>
       <div class="card"><div class="row"><strong>Stemming</strong><span id="mood-average" class="muted"></span></div><div id="mood-chart"></div></div>
@@ -174,11 +175,13 @@
       </div>
 
       <div class="card">
-        <strong>Zet als app & widget op je iPhone</strong>
-        <p class="muted small-note">1. Open deze site in <strong>Safari</strong>, tik op <strong>Deel</strong> (vierkantje met pijl) en kies <strong>Zet op beginscherm</strong>. Tien opent dan volledig scherm als echte app.</p>
-        <p class="muted small-note">2. Voor een <strong>beginscherm-widget</strong> (zonder sideloaden): gebruik de gratis Apple <strong>Opdrachten</strong>-app (Open URL → Tien of Coach) of de gratis App Store-app <strong>Scriptable</strong>.</p>
+        <strong>🔥 Duolingo-stijl streak-widget op je iPhone</strong>
+        <p class="muted small-note">1. Zet Tien op je beginscherm: open in <strong>Safari</strong> → <strong>Deel</strong> → <strong>Zet op beginscherm</strong>.</p>
+        <p class="muted small-note">2. Download gratis <strong>Scriptable</strong> uit de Apple App Store, kopieer het script hieronder, maak een nieuw script met de naam <code>Tien</code> en plak de code.</p>
+        <p class="muted small-note">3. Houd je beginscherm ingedrukt → <strong>+</strong> → <strong>Scriptable</strong> (klein of middelgroot) → kies script <code>Tien</code>. De widget toont je 🔥 reeks, 7-dagen bolletjes en kleurt 's avonds rood als je vandaag nog moet schrijven!</p>
         <div class="action-stack">
-          <button id="copy-widget-script" class="secondary" type="button">Kopieer gratis Scriptable-widget</button>
+          <button id="copy-widget-script" class="secondary" type="button">Kopieer Duolingo-stijl streak-widget</button>
+          <button id="sync-widget-button" class="primary" type="button">🔥 Werk streak-widget nu bij</button>
           <button id="copy-coach-link" class="ghost" type="button">Kopieer directe Coach-link voor Opdrachten</button>
         </div>
       </div>
@@ -218,12 +221,13 @@
     <div id="celebrate-number" class="celebrate-number">1</div>
     <h2 id="celebrate-title">Vandaag is vol</h2>
     <p id="celebrate-note" class="muted"></p>
+    <button id="celebrate-sync-widget" class="secondary" type="button">🔥 Werk streak-widget bij</button>
     <button id="celebrate-close" class="primary">Verder</button>
   </div>
 </div>
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>

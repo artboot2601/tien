@@ -1147,58 +1147,304 @@ $('ai-model').addEventListener('change', (event) => {
   localStorage.setItem(KEY.aiModel, event.target.value);
 });
 
+function weekFlags() {
+  const flags = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const day = shiftKey(todayKey(), -offset);
+    const entry = state.entries.find((item) => item.day === day);
+    const count = filledCount(entry);
+    flags.push(count === ITEM_COUNT ? 2 : (count > 0 ? 1 : 0));
+  }
+  return flags;
+}
+
+function syncStreakWidget() {
+  const stats = computeStats();
+  const count = filledCount(entryFor(todayKey()));
+  const params = new URLSearchParams({
+    scriptName: 'Tien',
+    streak: String(stats.streak),
+    best: String(stats.best),
+    count: String(count),
+    day: todayKey(),
+    week: weekFlags().join(',')
+  });
+  location.href = `scriptable:///run?${params.toString()}`;
+}
+
 function scriptableWidgetCode() {
   const baseUrl = `${location.origin}${location.pathname}`;
-  return `// Tien — iPhone Beginscherm-widget (voor de gratis Scriptable-app)
+  const stats = computeStats();
+  const count = filledCount(entryFor(todayKey()));
+  const initialData = JSON.stringify({
+    streak: stats.streak,
+    best: stats.best,
+    count,
+    day: todayKey(),
+    week: weekFlags()
+  });
+
+  return `// Tien — Duolingo-stijl streak-widget voor iPhone (gratis Scriptable-app)
+// Sla dit script op met exact de naam: Tien
 const URL_APP = "${baseUrl}";
-const prompts = [
-  "Iets kleins dat je liet lachen",
-  "Een moment van rust vandaag",
-  "Iemand die vriendelijk voor je was",
-  "Iets lekkers dat je at of dronk",
-  "Een klein ding dat je zelf goed deed",
-  "Een geluid, geur of straal zon",
-  "Iets waar je naar uitkijkt"
-];
+const fm = FileManager.local();
+const DATA_PATH = fm.joinPath(fm.documentsDirectory(), "tien-streak.json");
+
+function pad(n) { return String(n).padStart(2, "0"); }
+function keyFromDate(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function dateFromKey(k) { const p = k.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function daysBetween(a, b) {
+  const d1 = dateFromKey(a);
+  const d2 = dateFromKey(b);
+  return Math.round((d2 - d1) / 86400000);
+}
+
+let data = ${initialData};
+if (fm.fileExists(DATA_PATH)) {
+  try { data = JSON.parse(fm.readString(DATA_PATH)); } catch (e) {}
+}
+
+// Ontvang live update vanuit Tien via "Werk streak-widget bij"
+const qp = args.queryParameters || {};
+if (qp.day && qp.streak !== undefined) {
+  data = {
+    streak: Math.max(0, parseInt(qp.streak, 10) || 0),
+    best: Math.max(0, parseInt(qp.best, 10) || 0),
+    count: Math.min(10, Math.max(0, parseInt(qp.count, 10) || 0)),
+    day: String(qp.day),
+    week: String(qp.week || "").split(",").map((x) => parseInt(x, 10) || 0).slice(-7)
+  };
+  while (data.week.length < 7) data.week.unshift(0);
+  fm.writeString(DATA_PATH, JSON.stringify(data));
+} else if (!fm.fileExists(DATA_PATH)) {
+  fm.writeString(DATA_PATH, JSON.stringify(data));
+}
 
 const now = new Date();
-const prompt = prompts[now.getDay()];
-const dateStr = now.toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "short" });
+const today = keyFromDate(now);
+const diff = data.day ? daysBetween(data.day, today) : 0;
+
+let streak = data.streak || 0;
+let count = data.count || 0;
+let week = Array.isArray(data.week) && data.week.length === 7 ? data.week.slice() : [0,0,0,0,0,0,0];
+
+if (diff === 1) {
+  count = 0;
+  week = week.slice(1).concat([0]);
+} else if (diff >= 2) {
+  streak = 0;
+  count = 0;
+  week = [0,0,0,0,0,0,0];
+}
+
+const hour = now.getHours();
+const doneToday = count >= 10;
+const urgent = !doneToday && streak > 0 && hour >= 19;
+
+let gradColors, titleColor, subColor, barTrack, barFill, emoji, statusText;
+if (doneToday) {
+  gradColors = [new Color("#ff8f3a"), new Color("#e65328")];
+  titleColor = Color.white();
+  subColor = new Color("#fff1e6");
+  barTrack = new Color("#ffffff", 0.28);
+  barFill = Color.white();
+  emoji = "🔥";
+  statusText = "✓ Vandaag is binnen!";
+} else if (urgent) {
+  gradColors = [new Color("#43122d"), new Color("#a81d2c")];
+  titleColor = Color.white();
+  subColor = new Color("#ffd6d9");
+  barTrack = new Color("#ffffff", 0.22);
+  barFill = new Color("#ff8f3a");
+  emoji = "🔥";
+  statusText = "⏰ Red je reeks vandaag!";
+} else if (count > 0) {
+  gradColors = [new Color("#fff5ec"), new Color("#ffd8bf")];
+  titleColor = new Color("#292439");
+  subColor = new Color("#7c5947");
+  barTrack = new Color("#e86b3d", 0.18);
+  barFill = new Color("#e86b3d");
+  emoji = "🔥";
+  statusText = "Nog " + (10 - count) + " dingen te gaan";
+} else if (streak > 0) {
+  gradColors = [new Color("#fff7f0"), new Color("#fde2ce")];
+  titleColor = new Color("#292439");
+  subColor = new Color("#7c5947");
+  barTrack = new Color("#e86b3d", 0.18);
+  barFill = new Color("#e86b3d");
+  emoji = "🔥";
+  statusText = "Houd je reeks levend";
+} else {
+  gradColors = [new Color("#f4f1f7"), new Color("#e4ddf0")];
+  titleColor = new Color("#292439");
+  subColor = new Color("#6e6880");
+  barTrack = new Color("#292439", 0.12);
+  barFill = new Color("#e86b3d");
+  emoji = "🌱";
+  statusText = "Start vandaag je reeks!";
+}
+
+function makeBar(width, height, pct) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(width, height);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+  const r = height / 2;
+  const bg = new Path();
+  bg.addRoundedRect(new Rect(0, 0, width, height), r, r);
+  ctx.addPath(bg);
+  ctx.setFillColor(barTrack);
+  ctx.fillPath();
+  if (pct > 0) {
+    const fillW = Math.max(height, Math.round(width * pct));
+    const fg = new Path();
+    fg.addRoundedRect(new Rect(0, 0, fillW, height), r, r);
+    ctx.addPath(fg);
+    ctx.setFillColor(barFill);
+    ctx.fillPath();
+  }
+  return ctx.getImage();
+}
 
 const w = new ListWidget();
 const grad = new LinearGradient();
-grad.colors = [new Color("#fff4eb"), new Color("#fbd5c0")];
+grad.colors = gradColors;
 grad.locations = [0, 1];
 w.backgroundGradient = grad;
-w.setPadding(16, 16, 16, 16);
 w.url = URL_APP;
+w.setPadding(14, 16, 14, 16);
 
-const top = w.addText("✦ TIEN");
-top.font = Font.boldRoundedSystemFont(12);
-top.textColor = new Color("#e86b3d");
+const isMedium = config.widgetFamily === "medium";
 
-w.addSpacer(6);
+if (isMedium) {
+  const root = w.addStack();
+  root.layoutHorizontally();
+  root.centerAlignContent();
 
-const title = w.addText("Wat maakte vandaag goed?");
-title.font = Font.boldRoundedSystemFont(17);
-title.textColor = new Color("#292439");
-title.minimumScaleFactor = 0.8;
+  const left = root.addStack();
+  left.layoutVertically();
+  left.size = new Size(125, 0);
 
-w.addSpacer(6);
+  const brand = left.addText("✦ TIEN");
+  brand.font = Font.boldRoundedSystemFont(11);
+  brand.textColor = doneToday || urgent ? new Color("#ffffff", 0.85) : new Color("#e86b3d");
 
-const sub = w.addText("Tip: " + prompt);
-sub.font = Font.systemFont(12);
-sub.textColor = new Color("#6c5d63");
-sub.lineLimit = 2;
+  left.addSpacer(4);
 
-w.addSpacer();
+  const heroRow = left.addStack();
+  heroRow.layoutHorizontally();
+  heroRow.centerAlignContent();
+  const em = heroRow.addText(emoji);
+  em.font = Font.systemFont(34);
+  heroRow.addSpacer(6);
+  const num = heroRow.addText(String(streak));
+  num.font = Font.boldRoundedSystemFont(40);
+  num.textColor = titleColor;
 
-const foot = w.addText(dateStr.charAt(0).toUpperCase() + dateStr.slice(1) + " · Tik om te schrijven");
-foot.font = Font.mediumSystemFont(11);
-foot.textColor = new Color("#9b6a55");
+  const lbl = left.addText(streak === 1 ? "dag op rij" : "dagen op rij");
+  lbl.font = Font.semiboldRoundedSystemFont(13);
+  lbl.textColor = subColor;
+
+  left.addSpacer(6);
+
+  const st = left.addText(statusText);
+  st.font = Font.mediumSystemFont(11);
+  st.textColor = subColor;
+  st.lineLimit = 2;
+
+  root.addSpacer(14);
+
+  const right = root.addStack();
+  right.layoutVertically();
+
+  const progLabel = right.addText("Vandaag: " + count + " / 10");
+  progLabel.font = Font.semiboldRoundedSystemFont(13);
+  progLabel.textColor = titleColor;
+
+  right.addSpacer(6);
+  const barImg = right.addImage(makeBar(170, 9, count / 10));
+  barImg.imageSize = new Size(170, 9);
+
+  right.addSpacer(12);
+
+  const daysRow = right.addStack();
+  daysRow.layoutHorizontally();
+  daysRow.spacing = 6;
+  const dayNames = ["zo", "ma", "di", "wo", "do", "vr", "za"];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - (6 - i));
+    const col = daysRow.addStack();
+    col.layoutVertically();
+    col.centerAlignContent();
+
+    const dn = col.addText(dayNames[d.getDay()]);
+    dn.font = Font.mediumSystemFont(9);
+    dn.textColor = subColor;
+
+    col.addSpacer(3);
+
+    const dot = col.addStack();
+    dot.size = new Size(20, 20);
+    dot.cornerRadius = 10;
+    dot.centerAlignContent();
+    const stateVal = week[i];
+    if (stateVal === 2) {
+      dot.backgroundColor = doneToday || urgent ? Color.white() : new Color("#e86b3d");
+      const ck = dot.addText("✓");
+      ck.font = Font.boldSystemFont(11);
+      ck.textColor = doneToday || urgent ? new Color("#e65328") : Color.white();
+    } else if (stateVal === 1) {
+      dot.backgroundColor = doneToday || urgent ? new Color("#ffffff", 0.35) : new Color("#e86b3d", 0.25);
+      const ck = dot.addText("·");
+      ck.font = Font.boldSystemFont(12);
+      ck.textColor = titleColor;
+    } else {
+      dot.backgroundColor = doneToday || urgent ? new Color("#ffffff", 0.16) : new Color("#292439", 0.08);
+    }
+  }
+} else {
+  const topRow = w.addStack();
+  topRow.layoutHorizontally();
+  const brand = topRow.addText("✦ TIEN");
+  brand.font = Font.boldRoundedSystemFont(11);
+  brand.textColor = doneToday || urgent ? new Color("#ffffff", 0.85) : new Color("#e86b3d");
+  topRow.addSpacer();
+  const badge = topRow.addText(count + "/10");
+  badge.font = Font.semiboldRoundedSystemFont(11);
+  badge.textColor = subColor;
+
+  w.addSpacer(6);
+
+  const hero = w.addStack();
+  hero.layoutHorizontally();
+  hero.centerAlignContent();
+  const em = hero.addText(emoji);
+  em.font = Font.systemFont(32);
+  hero.addSpacer(6);
+  const num = hero.addText(String(streak));
+  num.font = Font.boldRoundedSystemFont(40);
+  num.textColor = titleColor;
+
+  const unit = w.addText(streak === 1 ? "dag op rij" : "dagen op rij");
+  unit.font = Font.semiboldRoundedSystemFont(12);
+  unit.textColor = subColor;
+
+  w.addSpacer(8);
+  const barImg = w.addImage(makeBar(128, 7, count / 10));
+  barImg.imageSize = new Size(128, 7);
+
+  w.addSpacer(6);
+  const st = w.addText(statusText);
+  st.font = Font.mediumSystemFont(11);
+  st.textColor = subColor;
+  st.lineLimit = 1;
+}
 
 Script.setWidget(w);
-if (!config.runsInWidget) w.presentSmall();
+if (!config.runsInWidget) {
+  await w.presentMedium();
+}
 Script.complete();`;
 }
 
@@ -1212,8 +1458,11 @@ async function copyToClipboard(text, okMessage) {
 }
 
 $('copy-widget-script').addEventListener('click', () => {
-  copyToClipboard(scriptableWidgetCode(), 'Scriptable-widget gekopieerd! Plak hem in de Scriptable-app.');
+  copyToClipboard(scriptableWidgetCode(), 'Duolingo-stijl streak-widget gekopieerd! Plak hem in Scriptable als "Tien".');
 });
+$('sync-widget-button').addEventListener('click', syncStreakWidget);
+$('insight-sync-widget').addEventListener('click', syncStreakWidget);
+$('celebrate-sync-widget').addEventListener('click', syncStreakWidget);
 $('copy-coach-link').addEventListener('click', () => {
   copyToClipboard(`${location.origin}${location.pathname}?tab=coach`, 'Coach-link gekopieerd voor Apple Opdrachten.');
 });
@@ -1261,7 +1510,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=9').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=10').catch(() => {}));
 }
 
 initApp();
