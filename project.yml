@@ -27,7 +27,6 @@ targets:
       path: Tien/Tien.entitlements
     dependencies:
       - target: TienWidget
-        embed: true
     info:
       path: Support/Info.plist
       properties:
@@ -64,12 +63,19 @@ targets:
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
 
   TienWidget:
-    type: app_extension
+    type: app-extension
     platform: iOS
     sources:
       - path: TienWidget
     entitlements:
       path: TienWidget/TienWidget.entitlements
+    info:
+      path: TienWidget/Info.plist
+      properties:
+        CFBundleDisplayName: TienWidget
+        CFBundleName: TienWidget
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tien.app.TienWidget
