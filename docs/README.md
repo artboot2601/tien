@@ -16,17 +16,11 @@ Live: <https://artboot2601.github.io/tien/>
 
 Een browser kan apps op iOS niet écht blokkeren en heeft geen beginscherm-widget. De leespoort werkt binnen de webapp; sluit je de browser, dan is de blokkade weg.
 
-## Firebase eenmalig instellen
+## Firebase
 
-1. Open <https://console.firebase.google.com/> en maak een gratis project, bijvoorbeeld `tien`.
-2. Open **Build → Firestore Database** en klik op **Create database**. Kies **Production mode** en een regio dicht bij jou.
-3. Open het tabblad **Rules**, plak de inhoud van `firebase/firestore.rules` en klik op **Publish**.
-4. Open **Build → Authentication → Get started**. Zet **Email/Password** aan.
-5. Open **Project settings → General → Your apps**, kies **Web** (`</>`), registreer de app en kopieer het `firebaseConfig`-blok.
-6. Open de webapp. Op het eerste scherm plak je dat hele blok. Het blijft alleen in deze browser bewaard.
-7. Maak in de app een account met email en wachtwoord. Bevestig eventueel de mail van Firebase.
+De app is al gekoppeld aan een Firebase-project met Firestore in `europe-west4` en Email/Password-login. Je hoeft geen configuratie te plakken. Open de webapp en maak een account met email en wachtwoord; daarna worden je lijstjes automatisch bewaard.
 
-De `apiKey` in de Firebase-config is geen geheim: Firebase gebruikt hem voor elke client. De beveiliging zit in de Firestore-regels; elk account ziet alleen zijn eigen map `users/{uid}/entries`.
+De `apiKey` in de Firebase-config is geen geheim: Firebase gebruikt hem voor elke client. De beveiliging zit in de Firestore-regels; elk account ziet alleen zijn eigen map `apps/tien/users/{uid}/entries`. De regels staan in `firebase/firestore.rules`.
 
 Firebase gebruikt een Google-account en kan daarbij om leeftijdsverificatie vragen. Als dat gebeurt, kun je Firebase niet gebruiken; dan is lokale opslag in de browser het enige alternatief zonder account. Elke gedeelde database (Firebase, Supabase, Neon, Turso, MongoDB Atlas) vereist namelijk een account.
 
@@ -47,7 +41,7 @@ Google Gemini kan ook, maar Google kan daarbij om leeftijdsverificatie vragen. K
 ## Gegevens en updates
 
 - Lijstjes staan in Firebase/Firestore, niet in GitHub.
-- Instellingen, AI-key, Firebase-config en “vandaag al gelezen” staan in de browser. Wis je browsergegevens, dan moet je die opnieuw invullen; je lijstjes blijven dan gewoon in Firestore.
+- Instellingen, AI-key en “vandaag al gelezen” staan in de browser. Wis je browsergegevens, dan moet je die opnieuw invullen; je lijstjes blijven dan gewoon in Firestore.
 - Met dezelfde Firebase-login zie je alles terug op een andere telefoon of browser.
 - Export: **Instellingen → Download mijn lijstjes (tekst)**.
 

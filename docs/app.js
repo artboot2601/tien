@@ -12,6 +12,15 @@ const KEY = {
   gateDone: 'tien.gateDone.'
 };
 
+const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDiNS0cGbaukQPmXhHX2U4BGzpIEo41tiI',
+  authDomain: 'magister-voor-de-goats.firebaseapp.com',
+  projectId: 'magister-voor-de-goats',
+  storageBucket: 'magister-voor-de-goats.firebasestorage.app',
+  messagingSenderId: '1012134826190',
+  appId: '1:1012134826190:web:381790ef049dedacacc09f'
+};
+
 const ITEM_COUNT = 10;
 const MOOD_EMOJI = ['😔', '😕', '😐', '🙂', '😄'];
 const MOOD_LABEL = ['zwaar', 'matig', 'oké', 'goed', 'heel goed'];
@@ -165,10 +174,14 @@ function showScreen(name) {
 function storedFirebaseConfig() {
   try {
     const raw = localStorage.getItem(KEY.firebaseConfig);
-    return raw ? JSON.parse(raw) : null;
+    if (raw) {
+      const config = JSON.parse(raw);
+      if (config && config.apiKey && config.projectId) return config;
+    }
   } catch {
-    return null;
+    // valt terug op de standaardconfiguratie
   }
+  return DEFAULT_FIREBASE_CONFIG;
 }
 
 function parseFirebaseConfig(text) {
@@ -243,12 +256,16 @@ async function signedIn(user) {
   maybeGate();
 }
 
+function entriesCollection() {
+  return state.firestoreModule.collection(state.db, 'apps', 'tien', 'users', state.user.uid, 'entries');
+}
+
 async function loadEntries() {
   if (!state.db || !state.user) return;
 
   const { collection, getDocs } = state.firestoreModule;
   try {
-    const snapshot = await getDocs(collection(state.db, 'users', state.user.uid, 'entries'));
+    const snapshot = await getDocs(entriesCollection());
     state.entries = [];
     snapshot.forEach((entryDoc) => {
       state.entries.push(normalizeRow({ id: entryDoc.id, ...entryDoc.data() }));
@@ -291,7 +308,7 @@ async function saveEntry(entry) {
 
   const { doc, setDoc } = state.firestoreModule;
   try {
-    await setDoc(doc(state.db, 'users', state.user.uid, 'entries', entry.day), {
+    await setDoc(doc(entriesCollection(), entry.day), {
       day: entry.day,
       items: entry.items,
       mood: entry.mood,
@@ -307,10 +324,10 @@ async function saveEntry(entry) {
 async function deleteAllEntries() {
   if (!state.db || !state.user) return;
 
-  const { collection, getDocs, deleteDoc, doc } = state.firestoreModule;
-  const snapshot = await getDocs(collection(state.db, 'users', state.user.uid, 'entries'));
+  const { getDocs, deleteDoc, doc } = state.firestoreModule;
+  const snapshot = await getDocs(entriesCollection());
   for (const entryDoc of snapshot.docs) {
-    await deleteDoc(doc(state.db, 'users', state.user.uid, 'entries', entryDoc.id));
+    await deleteDoc(doc(entriesCollection(), entryDoc.id));
   }
 }
 
@@ -1101,7 +1118,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=5').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=6').catch(() => {}));
 }
 
 initApp();
